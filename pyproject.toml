@@ -1,0 +1,34 @@
+[project]
+name = "omni"
+version = "0.1.0"
+requires-python = ">=3.12,<3.14"
+description = "Local multimodal AI stack on llama.cpp: chat, image, video, speech, voice"
+dependencies = [
+    "fastapi>=0.115",
+    "python-multipart>=0.0.9",
+    "prompt-toolkit>=3.0",
+    "pypdf>=5.0",
+    "uvicorn[standard]>=0.30",
+    "httpx>=0.27",
+    "huggingface_hub>=0.24",
+    "faster-whisper>=1.0",
+    "piper-tts>=1.2",
+    "sounddevice>=0.4.6",
+    "numpy>=1.26",
+    "av>=11,<19",
+    "pystray>=0.19.5",
+    "pillow>=13.0.0",
+]
+
+[project.scripts]
+mn = "omni.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "pyinstaller>=6"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["omni"]

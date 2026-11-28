@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>monas · AI đa phương thức chạy trên máy của bạn</title>
+<meta name="description" content="Chat, ảnh, video, giọng nói và RAG, chạy hoàn toàn trên máy của bạn.">
+<link rel="stylesheet" href="fonts/fonts.css">
+<style>
+  :root{
+    --bg:#0b0d0f; --surface:#121519; --surface2:#171b21;
+    --ink:#f4f1ea; --ink2:rgba(244,241,234,.72); --muted:rgba(244,241,234,.46);
+    --line:rgba(244,241,234,.12); --accent:#f2b441; --accent-ink:#1a1204;
+    --display:'Be Vietnam Pro','Palatino Linotype',Georgia,serif;
+    --mono:'Cascadia Mono','Segoe UI Mono',Consolas,ui-monospace,monospace;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    background:var(--bg); color:var(--ink); font-family:var(--display);
+    font-size:16px; line-height:1.6; -webkit-font-smoothing:antialiased;
+    overflow-x:hidden;
+  }
+  code,pre,.mono{font-family:var(--mono)}
+  .eyebrow{
+    font-family:var(--mono); font-size:10.5px; letter-spacing:.26em;
+    text-transform:uppercase; color:var(--accent);
+  }
+  #app{position:fixed; inset:0; z-index:0}
+  #app canvas{display:block; width:100%; height:100%}
+
+  /* ---------- hero ---------- */
+  #hero{
+    position:relative; z-index:2; min-height:100vh;
+    display:flex; align-items:center; justify-content:center; text-align:center;
+  }
+  .hero-in{
+    padding:0 clamp(24px,5vw,88px); max-width:720px;
+  }
+  .hero-in h1{
+    font-weight:800; font-size:clamp(64px,9vw,128px); line-height:.98;
+    letter-spacing:-.02em; margin:18px 0 22px;
+  }
+  .hero-lead{
+    font-size:clamp(19px,2.1vw,26px); line-height:1.35; font-weight:600;
+    color:var(--ink); max-width:30ch; margin-inline:auto;
+  }
+  .hero-sub{margin:16px auto 0; color:var(--ink2); max-width:36ch}
+  .hero-cta{margin-top:34px; display:flex; gap:18px; align-items:center; justify-content:center; flex-wrap:wrap}
+  .btn{
+    pointer-events:auto; display:inline-block; text-decoration:none; cursor:pointer;
+    background:var(--accent); color:var(--accent-ink); font-weight:700;
+    font-size:15px; padding:14px 26px; border-radius:6px; border:0;
+    transition:transform .18s ease, box-shadow .18s ease;
+    box-shadow:0 10px 30px rgba(242,180,65,.18);
+  }
+  .btn:hover{transform:translateY(-2px); box-shadow:0 16px 38px rgba(242,180,65,.26)}
+  .btn:focus-visible{outline:2px solid var(--ink); outline-offset:3px}
+  .link{
+    pointer-events:auto; color:var(--ink2); text-decoration:none; font-size:14px;
+    border-bottom:1px solid var(--line); padding-bottom:2px;
+  }
+  .link:hover{color:var(--accent); border-color:var(--accent)}
+  .link:focus-visible{outline:2px solid var(--accent); outline-offset:3px}
+
+  /* ---------- content sections ---------- */
+  #content{position:relative; z-index:5; background:var(--bg)}
+  section{padding:clamp(80px,11vw,150px) clamp(24px,6vw,96px)}
+  .sec-head h2{
+    font-size:clamp(32px,4.4vw,58px); font-weight:800; line-height:1.08;
+    letter-spacing:-.015em; margin:16px 0 0; max-width:22ch;
+  }
+  .ledger{margin-top:clamp(40px,6vw,72px); list-style:none; max-width:920px}
+  .ledger li{
+    display:grid; grid-template-columns:72px 1fr; gap:clamp(16px,3vw,40px);
+    border-top:1px solid var(--line); padding:26px 0;
+  }
+  .ledger li:last-child{border-bottom:1px solid var(--line)}
+  .ledger .num{font-family:var(--mono); font-size:11px; letter-spacing:.22em; color:var(--accent); padding-top:6px}
+  .ledger h3{font-size:clamp(19px,2.2vw,25px); font-weight:700}
+  .ledger p{color:var(--ink2); max-width:52ch; margin-top:6px}
+  .ledger li:first-child h3{font-size:clamp(22px,2.8vw,32px)}
+
+  #quickstart{display:grid; grid-template-columns:minmax(280px,5fr) 7fr; gap:clamp(28px,5vw,72px); align-items:start}
+  #quickstart .qs-copy p{color:var(--ink2); margin-top:18px; max-width:38ch}
+  .terminal{
+    background:var(--surface); border:1px solid var(--line); border-radius:10px;
+    overflow:hidden;
+  }
+  .terminal .bar{
+    display:flex; align-items:center; gap:8px; padding:12px 16px;
+    border-bottom:1px solid var(--line); font-family:var(--mono);
+    font-size:10px; letter-spacing:.22em; text-transform:uppercase; color:var(--muted);
+  }
+  .terminal pre{padding:22px 24px; font-size:13.5px; line-height:2.1; overflow-x:auto}
+  .terminal .p{color:var(--accent)}
+  .terminal .c{color:var(--ink)}
+  .terminal .a{color:var(--muted)}
+
+  #download{border-top:1px solid var(--line); text-align:left}
+  #download h2{font-size:clamp(40px,6vw,84px); font-weight:800; letter-spacing:-.02em; line-height:1.02; margin:16px 0 20px}
+  #download p{color:var(--ink2); max-width:44ch}
+  #download code{color:var(--accent); font-size:.92em}
+  #download .btn{margin-top:36px}
+
+  footer{
+    border-top:1px solid var(--line); padding:34px clamp(24px,6vw,96px) 44px;
+    display:flex; gap:18px; flex-wrap:wrap; justify-content:space-between;
+    font-family:var(--mono); font-size:10.5px; letter-spacing:.18em;
+    text-transform:uppercase; color:var(--muted);
+  }
+  footer a{color:var(--ink2); text-decoration:none; border-bottom:1px solid var(--line)}
+  footer a:hover{color:var(--accent)}
+
+  /* ---------- model library (explore surface, DOM-first) ---------- */
+  #library{border-top:1px solid var(--line)}
+  .lib-sub{
+    font-family:var(--mono); font-size:10.5px; letter-spacing:.26em;
+    text-transform:uppercase; color:var(--muted); font-weight:400; margin:0 0 14px;
+  }
+  .lib-note{color:var(--muted); font-size:12.5px; margin:-8px 0 16px}
+  .feat-strip{
+    display:grid; grid-template-columns:repeat(auto-fill,minmax(236px,1fr));
+    gap:12px; margin-bottom:clamp(40px,6vw,64px);
+  }
+  .feat-card{
+    background:var(--surface); border:1px solid var(--line); border-radius:10px;
+    padding:16px 18px 0; display:flex; flex-direction:column;
+  }
+  .feat-card .fname{font-weight:700; font-size:15px}
+  .feat-card .frole{font-size:11.5px; color:var(--muted); margin-top:3px; line-height:1.5; flex:1}
+  .feat-card .fcmd{
+    margin-top:12px; font-family:var(--mono); font-size:11px; color:var(--accent);
+    background:none; border:0; border-top:1px solid var(--line);
+    padding:12px 0; text-align:left; cursor:pointer; width:100%; min-height:44px;
+  }
+  .feat-card .fcmd:hover{color:var(--ink)}
+  .feat-card .fcmd.copied{color:var(--accent); font-weight:700}
+  .lib-toolbar{display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin:28px 0 16px}
+  #lib-q{
+    flex:1 1 240px; min-width:200px; background:var(--surface); color:var(--ink);
+    border:1px solid var(--line); border-radius:8px; padding:13px 16px;
+    font-family:var(--display); font-size:14px;
+  }
+  #lib-q::placeholder{color:var(--muted)}
+  #lib-q:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+  .lib-chips{display:flex; gap:8px; flex-wrap:wrap}
+  .chip{
+    background:none; border:1px solid var(--line); border-radius:99px; color:var(--ink2);
+    font-family:var(--mono); font-size:10px; letter-spacing:.18em; text-transform:uppercase;
+    padding:9px 14px; cursor:pointer; min-height:36px;
+  }
+  .chip:hover{border-color:var(--accent); color:var(--ink)}
+  .chip[aria-pressed="true"]{background:var(--accent); border-color:var(--accent); color:var(--accent-ink)}
+  .chip:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+  .lib-sort{
+    display:flex; gap:9px; align-items:center; font-family:var(--mono);
+    font-size:10px; letter-spacing:.18em; text-transform:uppercase; color:var(--muted);
+  }
+  .lib-sort select{
+    background:var(--surface); color:var(--ink); border:1px solid var(--line);
+    border-radius:8px; padding:10px 12px; font-family:var(--display); font-size:13px; cursor:pointer;
+  }
+  .lib-sort select:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+  .lib-count{
+    font-family:var(--mono); font-size:10.5px; letter-spacing:.18em;
+    text-transform:uppercase; color:var(--muted); margin-bottom:16px;
+  }
+  .lib-rows{border-top:1px solid var(--line)}
+  .lib-row{
+    display:grid; grid-template-columns:minmax(0,1.7fr) minmax(0,auto) minmax(0,auto);
+    gap:clamp(12px,2.4vw,36px); align-items:center;
+    border-bottom:1px solid var(--line); padding:15px 4px; cursor:pointer;
+    transition:background .15s ease;
+  }
+  .lib-row:hover{background:rgba(244,241,234,.04)}
+  .lib-row[aria-pressed="true"]{background:rgba(242,180,65,.08)}
+  .lib-row .lname{font-weight:700; font-size:15px; line-height:1.35; overflow-wrap:anywhere}
+  .lib-row .lmeta{font-size:11.5px; color:var(--muted); margin-top:4px; line-height:1.55}
+  .lstats{
+    display:flex; flex-direction:column; gap:3px; font-family:var(--mono);
+    font-size:11px; color:var(--ink2); white-space:nowrap; text-align:right;
+  }
+  .lstats .s-dl{color:var(--accent)}
+  .cat-badge{
+    display:inline-block; vertical-align:2px; margin-right:8px;
+    font-family:var(--mono); font-size:9px; letter-spacing:.2em; text-transform:uppercase;
+    border:1px solid currentColor; border-radius:99px; padding:2px 9px;
+  }
+  .cat-chat{color:var(--accent)}
+  .cat-hinhanh{color:#6fb7d8}
+  .cat-nhung{color:#9dc47f}
+  .cat-giongnoi{color:#d88fb0}
+  .cat-khac{color:var(--muted)}
+  .feat-star{color:var(--accent); font-size:11px; margin-left:6px}
+  .cmd-btn{
+    font-family:var(--mono); font-size:11px; color:var(--accent); white-space:nowrap;
+    background:none; border:1px solid rgba(242,180,65,.35); border-radius:8px;
+    padding:11px 15px; cursor:pointer; min-height:44px;
+  }
+  .cmd-btn:hover{background:rgba(242,180,65,.1)}
+  .cmd-btn.copied{background:var(--accent); border-color:var(--accent); color:var(--accent-ink); font-weight:700}
+  .cmd-btn:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+  .lib-empty{
+    padding:60px 8px; text-align:center; border-bottom:1px solid var(--line);
+  }
+  .lib-empty p{color:var(--ink2)}
+  .lib-empty .btn-clear{
+    margin-top:18px; background:none; border:1px solid var(--line); border-radius:8px;
+    color:var(--ink); font-family:var(--display); font-size:13px; padding:11px 20px;
+    cursor:pointer; min-height:44px;
+  }
+  .lib-empty .btn-clear:hover{border-color:var(--accent); color:var(--accent)}
+  .lib-foot{margin-top:22px; display:flex; justify-content:center}
+  .btn-more{
+    background:none; border:1px solid var(--line); border-radius:8px; color:var(--ink);
+    font-family:var(--display); font-weight:600; font-size:13.5px; padding:13px 30px;
+    cursor:pointer; min-height:44px;
+  }
+  .btn-more:hover{border-color:var(--accent); color:var(--accent)}
+  .btn-more:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+  .lib-credit{
+    margin-top:26px; font-family:var(--mono); font-size:10px; letter-spacing:.16em;
+    text-transform:uppercase; color:var(--muted); text-align:center;
+  }
+  .lib-credit a{color:var(--ink2); text-decoration:none; border-bottom:1px solid var(--line)}
+  .lib-credit a:hover{color:var(--accent); border-color:var(--accent)}
+
+  /* scroll reveal */
+  .reveal{opacity:0; transform:translateY(22px); transition:opacity .7s ease, transform .7s ease}
+  .reveal.in{opacity:1; transform:none}
+
+  /* ---------- portrait ---------- */
+  @media (max-aspect-ratio: 21/20), (max-width:760px){
+    #hero{align-items:center; text-align:center}
+    .hero-in{max-width:none}
+    .hero-in h1{font-size:clamp(56px,17vw,96px)}
+    #quickstart{grid-template-columns:1fr}
+    .ledger li{grid-template-columns:48px 1fr}
+    .lib-row{grid-template-columns:1fr; gap:10px; padding:18px 2px}
+    .lstats{flex-direction:row; gap:16px; text-align:left; flex-wrap:wrap}
+    .cmd-btn{width:100%}
+    .lib-sort{width:100%}
+    .lib-sort select{flex:1}
+  }
+  @media (prefers-reduced-motion: reduce){
+    html{scroll-behavior:auto}
+    .reveal{opacity:1; transform:none; transition:none}
+    .btn{transition:none}
+  }
+</style>
+</head>
+<body>
+  <div id="app" aria-hidden="true"></div>
+
+  <header id="hero">
+    <div class="hero-in">
+      <p class="eyebrow">Bộ AI đa phương thức · chạy trên máy của bạn</p>
+      <h1>monas</h1>
+      <p class="hero-lead">Chat, ảnh, video, giọng nói và RAG, chạy hoàn toàn trên máy của bạn.</p>
+      <p class="hero-sub">Lõi suy luận trên llama.cpp, đã kèm trong bộ cài. API, media, giọng nói, RAG do monas xây dựng; dữ liệu không rời khỏi máy.</p>
+      <div class="hero-cta">
+        <a class="btn" href="#download">Tải bộ cài Windows</a>
+        <a class="link" href="https://github.com/ggml-org/llama.cpp" target="_blank" rel="noopener">llama.cpp trên GitHub</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="content">
+    <section id="library">
+      <div class="sec-head reveal">
+        <p class="eyebrow">Thư viện model</p>
+        <h2>Kho model GGUF, chọn là kéo về chạy.</h2>
+      </div>
+      <div class="lib-featured reveal">
+        <p class="lib-sub">Có sẵn trong monas</p>
+        <p class="lib-note">Sáu alias quen thuộc, kéo về là chạy ngay không cần tìm kiếm.</p>
+        <div class="feat-strip" id="feat-strip"></div>
+      </div>
+      <div class="lib-main reveal">
+        <p class="lib-sub">Kho model GGUF · dữ liệu từ HuggingFace</p>
+        <div class="lib-toolbar">
+          <input id="lib-q" type="search" autocomplete="off" placeholder="Tìm theo tên, tác giả, mô tả..." aria-label="Tìm model">
+          <div class="lib-chips" id="lib-chips" role="group" aria-label="Lọc nhóm model"></div>
+          <label class="lib-sort">Sắp xếp
+            <select id="lib-sort" aria-label="Sắp xếp danh sách">
+              <option value="downloads">Lượt tải</option>
+              <option value="new">Mới nhất</option>
+              <option value="name">Tên A-Z</option>
+            </select>
+          </label>
+        </div>
+        <p class="lib-count" id="lib-count">Đang tải danh sách model...</p>
+        <div class="lib-rows" id="lib-rows"></div>
+        <div class="lib-empty" id="lib-empty" hidden>
+          <p>Không có model nào khớp với tìm kiếm này.</p>
+          <button type="button" class="btn-clear" id="lib-clear">Xóa tìm kiếm và bộ lọc</button>
+        </div>
+        <div class="lib-foot"><button type="button" class="btn-more" id="lib-more" hidden>Xem thêm model</button></div>
+        <p class="lib-credit">Dữ liệu model lấy từ <a href="https://huggingface.co" target="_blank" rel="noopener">HuggingFace</a>, định dạng GGUF · cập nhật theo đợt</p>
+      </div>
+    </section>
+
+    <section id="features">
+      <div class="sec-head reveal">
+        <p class="eyebrow">Năng lực</p>
+        <h2>Một bộ công cụ AI, tất cả chạy tại chỗ.</h2>
+      </div>
+      <ol class="ledger">
+        <li class="reveal"><span class="num">01</span><div><h3>Chat + hình ảnh</h3><p>Trò chuyện và mô tả ảnh bằng model VLM ngay trên máy; gemma-3-4b kèm mmproj để đọc ảnh.</p></div></li>
+        <li class="reveal"><span class="num">02</span><div><h3>Hiểu video</h3><p>Đọc frame và phiên âm để trả lời về video; chống bịa khi thiếu dữ liệu.</p></div></li>
+        <li class="reveal"><span class="num">03</span><div><h3>Giọng nói</h3><p>STT bằng faster-whisper; TTS tiếng Việt và tiếng Anh bằng Piper; voice push-to-talk khi rảnh tay.</p></div></li>
+        <li class="reveal"><span class="num">04</span><div><h3>RAG</h3><p>BM25 cộng embedding, trích dẫn [n] rõ nguồn, tóm tắt tài liệu dài.</p></div></li>
+        <li class="reveal"><span class="num">05</span><div><h3>Cloud tùy chọn</h3><p>API key theo người dùng, rate limit, quota, tunnel cloudflared khi cần gọi từ xa.</p></div></li>
+      </ol>
+    </section>
+
+    <section id="quickstart">
+      <div class="qs-copy reveal">
+        <p class="eyebrow">Bắt đầu</p>
+        <h2>Bốn lệnh là chạy.</h2>
+        <p>Kéo model, hỏi thử, bật server. API OpenAI-compatible nên mọi client cũ vẫn dùng được.</p>
+      </div>
+      <div class="terminal reveal">
+        <div class="bar"><span>terminal</span></div>
+<pre><span class="p">$</span> <span class="c">mn pull gemma-3-4b</span>
+<span class="p">$</span> <span class="c">mn ask '1+1 bằng mấy?'</span>
+<span class="p">$</span> <span class="c">mn serve</span>
+<span class="p">$</span> <span class="c">curl http://127.0.0.1:8090/v1/models</span>
+<span class="a"># mọi repo GGUF trên HuggingFace: mn pull org/repo:QUANT</span></pre>
+      </div>
+    </section>
+
+    <section id="download">
+      <div class="reveal">
+        <p class="eyebrow">Windows</p>
+        <h2>Tải về là dùng.</h2>
+        <p>Một bản cài duy nhất, đã gồm llama.cpp và ffmpeg, không cần cài gì thêm. Model tự tải về theo yêu cầu với một lệnh <code>mn pull</code>.</p>
+        <a class="btn" href="#download">Tải bộ cài Windows</a>
+      </div>
+    </section>
+
+    <footer>
+      <span>monas · dữ liệu không rời khỏi máy</span>
+      <span>lõi chạy trên <a href="https://github.com/ggml-org/llama.cpp" target="_blank" rel="noopener">llama.cpp</a></span>
+    </footer>
+  </main>
+
+  <script src="vendor/bundle.js" defer></script>
+</body>
+</html>

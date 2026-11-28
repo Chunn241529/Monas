@@ -1,0 +1,19 @@
+{
+  "name": "monas-web",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "build": "esbuild src/app.js --bundle --minify --format=iife --target=es2020 --outfile=vendor/bundle.js",
+    "watch": "esbuild src/app.js --bundle --format=iife --target=es2020 --outfile=vendor/bundle.js --watch",
+    "start": "node server.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "three": "^0.187.0"
+  }
+}

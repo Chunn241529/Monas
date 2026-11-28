@@ -1,0 +1,33 @@
+# build artifacts (nặng, không commit)
+release/
+build/
+dist/
+*.log
+
+# python
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+
+# node (web)
+node_modules/
+
+# secrets + data nhạy cảm (KHÔNG commit)
+.env
+*.db
+*.sqlite3
+
+# test artifacts (không phải source)
+web/shots/
+*.mp4
+
+# agent tooling state (không phải source)
+.hermes/
+
+# os
+.DS_Store
+Thumbs.db

@@ -1,0 +1,112 @@
+import json
+
+import httpx
+import pytest
+
+from omni import registry
+
+
+def test_resolve_alias():
+    m = registry.resolve("gemma-3-4b")
+    assert m.kind == "llm"
+    assert m.files == ["gemma-3-4b-it-Q4_K_M.gguf", "mmproj-model-f16.gguf"]
+    assert m.dest == "gemma-3-4b"
+    o = registry.resolve("lfm3-omni")
+    assert o.files == ["LFM3-Omni-2B-F16.gguf", "mmproj-LFM3-Omni-2B-F16.gguf"]
+
+
+def test_resolve_unknown_spec():
+    with pytest.raises(ValueError, match="spec không rõ"):
+        registry.resolve("nope")
+
+
+def test_resolve_hf_quant(monkeypatch):
+    monkeypatch.setattr(registry, "_tree", lambda repo: [
+        "model-Q4_K_M.gguf", "model-Q8_0.gguf", "mmproj-x.gguf", "BF16/model.gguf",
+    ])
+    m = registry.resolve("org/repo:Q4_K_M")
+    assert m.files == ["model-Q4_K_M.gguf", "mmproj-x.gguf"]  # mmproj auto-đính kèm
+    assert m.kind == "llm"
+
+
+def test_resolve_hf_quant_multi_match(monkeypatch):
+    monkeypatch.setattr(registry, "_tree", lambda repo: ["model-Q4_K_M.gguf", "model-Q4_K_S.gguf"])
+    with pytest.raises(ValueError, match="--file"):
+        registry.resolve("org/repo:Q4_K")
+
+
+def test_resolve_mmproj_matches_quant(monkeypatch):
+    """Repo có nhiều mmproj theo quant → phải chọn mmproj cùng quant, không lấy đại cái đầu."""
+    monkeypatch.setattr(registry, "_tree", lambda repo: [
+        "model-Q4_K_M.gguf", "mmproj-model-BF16.gguf", "mmproj-model-Q4_K_M.gguf",
+    ])
+    m = registry.resolve("org/repo:Q4_K_M")
+    assert m.files == ["model-Q4_K_M.gguf", "mmproj-model-Q4_K_M.gguf"]
+
+
+def test_resolve_hf_explicit_file(monkeypatch):
+    monkeypatch.setattr(registry, "_tree", lambda repo: ["model-Q4_K_M.gguf", "model-Q8_0.gguf"])
+    m = registry.resolve("org/repo", file="model-Q8_0.gguf")
+    assert m.files == ["model-Q8_0.gguf"]
+
+
+def test_pull_resume_appends_part(cfg):
+    calls = []
+
+    def handler(request):
+        calls.append(str(request.url))
+        return httpx.Response(200, content=b"CD")
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    dest_dir = cfg.models_dir / "voice-vi"
+    dest_dir.mkdir(parents=True)
+    (dest_dir / "vi_VN-vais1000-medium.onnx.part").write_bytes(b"AB")  # tải dở
+    (dest_dir / "vi_VN-vais1000-medium.onnx.json").write_bytes(b"done")  # đã đủ
+
+    entry = registry.pull("voice-vi", cfg.models_dir, client=client)
+
+    assert (dest_dir / "vi_VN-vais1000-medium.onnx").read_bytes() == b"ABCD"  # append rồi rename
+    assert (dest_dir / "vi_VN-vais1000-medium.onnx.json").read_bytes() == b"done"  # không tải lại
+    assert len(calls) == 1  # file đã có bị bỏ qua
+    assert entry["kind"] == "tts"
+
+
+def test_pull_stt_uses_snapshot(cfg, monkeypatch):
+    calls = {}
+
+    def fake_snapshot(repo, local_dir=None):
+        calls["repo"] = repo
+        calls["local_dir"] = local_dir
+
+    monkeypatch.setattr("huggingface_hub.snapshot_download", fake_snapshot)
+    entry = registry.pull("whisper-small", cfg.models_dir)
+    assert calls["repo"] == "Systran/faster-whisper-small"
+    assert entry["kind"] == "stt"
+    assert registry.manifest(cfg.models_dir)["whisper-small"]["repo"] == "Systran/faster-whisper-small"
+
+
+def test_manifest_roundtrip_and_list(cfg):
+    (cfg.models_dir / "m").mkdir(parents=True)
+    (cfg.models_dir / "m" / "a.gguf").write_bytes(b"12345")
+    (cfg.models_dir / "manifest.json").write_text(json.dumps(
+        {"x": {"repo": "o/r", "kind": "llm", "files": ["a.gguf"], "dest": "m", "pulled_at": "t"}}))
+    rows = registry.list_models(cfg.models_dir)
+    assert rows == [{"spec": "x", "repo": "o/r", "kind": "llm", "size": 5}]
+
+
+def test_require_missing_names_pull_command(cfg):
+    with pytest.raises(RuntimeError, match="mn pull whisper-small"):
+        registry.require("stt", cfg.models_dir)
+    with pytest.raises(RuntimeError, match="mn pull voice-vi"):
+        registry.require("tts", cfg.models_dir)
+
+
+def test_gguf_paths(cfg):
+    (cfg.models_dir / "m").mkdir(parents=True)
+    (cfg.models_dir / "manifest.json").write_text(json.dumps(
+        {"x": {"repo": "o/r", "kind": "llm", "files": ["a.gguf", "mmproj-x.gguf"], "dest": "m", "pulled_at": "t"}}))
+    gguf, mmproj = registry.gguf_paths(cfg.models_dir, "x")
+    assert gguf.name == "a.gguf"
+    assert mmproj.name == "mmproj-x.gguf"
+    with pytest.raises(RuntimeError, match="mn pull"):
+        registry.gguf_paths(cfg.models_dir, "missing")
