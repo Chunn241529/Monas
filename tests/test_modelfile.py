@@ -86,11 +86,10 @@ def test_copy_then_rm_guards(cfg):
     assert mf["base-copy"]["dest"] == "m" and mf["base-copy"]["base"] == "base-model"
     with pytest.raises(RuntimeError, match="đã tồn tại|không được"):
         modelfile.copy("base-model", "base-copy", cfg.models_dir)
-    with pytest.raises(RuntimeError, match="base của"):
-        registry.remove("base-model", cfg.models_dir)  # còn model dẫn xuất → không xóa
+    e = registry.remove("base-model", cfg.models_dir)  # xóa base: entry con giữ nguyên
+    assert e["kept"] is True and "base-copy" in registry.manifest(cfg.models_dir)
+    assert (cfg.models_dir / "m" / "a.gguf").exists()  # file dùng chung → còn
     registry.remove("base-copy", cfg.models_dir)
-    assert (cfg.models_dir / "m" / "a.gguf").exists()  # base vẫn còn → file còn
-    registry.remove("base-model", cfg.models_dir)
     assert not (cfg.models_dir / "m").exists()  # entry cuối → xóa file
 
 

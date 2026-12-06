@@ -154,17 +154,20 @@ def pull(spec: str, models_dir: Path, file: str | None = None, client: httpx.Cli
 
 
 def remove(spec: str, models_dir: Path) -> dict:
+    """Xóa entry; file gguf chỉ xóa khi KHÔNG còn entry nào (model create/cp) trỏ cùng thư mục.
+
+    Model dẫn xuất sống độc lập: xóa base không làm mất entry con, và ngược lại.
+    """
     models_dir = Path(models_dir)
     mf = manifest(models_dir)
     e = mf.pop(spec, None)
     if not e:
         raise RuntimeError(f"model {spec!r} chưa pull — không có gì để xóa")
-    deps = [s for s, o in mf.items() if o.get("base") == spec]
-    if deps:
-        raise RuntimeError(f"{spec!r} là base của {', '.join(deps)} — xóa các model đó trước")
-    shared = [s for s, o in mf.items() if o.get("dest") == e.get("dest")]
-    if not shared:  # model dẫn xuất/copy dùng chung thư mục gguf → xóa entry cuối mới xóa file
-        shutil.rmtree(models_dir / e["dest"], ignore_errors=True)
+    dest = str(e.get("dest") or "")
+    shared = [s for s, o in mf.items() if dest and o.get("dest") == dest]
+    e["kept"] = bool(shared and (models_dir / dest).exists())
+    if dest and not shared:
+        shutil.rmtree(models_dir / dest, ignore_errors=True)
     (models_dir / "manifest.json").write_text(json.dumps(mf, ensure_ascii=False, indent=2), encoding="utf-8")
     return e
 

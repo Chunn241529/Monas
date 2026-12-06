@@ -15,23 +15,36 @@ from omni.config import Config, bundle_bin, load_env
 from omni.runtime import LlamaRuntime
 
 
+# lệnh chỉ dùng cho backend server chủ — vẫn chạy được, ẩn khỏi -h để end-user đỡ rối
+HIDDEN = {"user", "key", "tunnel", "usage"}
+
+
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="mn")
-    sub = p.add_subparsers(dest="cmd", required=True)
-    serve = sub.add_parser("serve")
+    p = argparse.ArgumentParser(
+        prog="monas", usage="monas <lệnh> [tuỳ chọn]", add_help=False,
+        description="monas — AI đa phương thức chạy local: chat, ảnh, giọng nói, RAG.",
+        epilog="Model: monas pull gemma-3-4b · monas list · monas rm <model>\n"
+               "Hỏi nhanh: monas ask \"xin chào\"  ·  monas chat\n"
+               "Server local: monas serve  (API http://127.0.0.1:8090/v1)",
+        formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("-h", "--help", action="help", help="xem trợ giúp")
+    p._positionals.title = "lệnh"  # noqa: SLF001 — nhãn tiếng Việt cho help
+    p._optionals.title = "tuỳ chọn"  # noqa: SLF001
+    sub = p.add_subparsers(dest="cmd", required=False, metavar="<lệnh>")
+    serve = sub.add_parser("serve", help="chạy server API local (127.0.0.1:8090)")
     serve.add_argument("--port", type=int, default=None)
     serve.add_argument("--host", default=None, help="mặc định 127.0.0.1; bind public cần API key")
     serve.add_argument("--tray", action=argparse.BooleanOptionalAction, default=True,
                        help="hiện tray icon (tắt hoàn toàn + cập nhật); --no-tray để chạy headless")
-    lst = sub.add_parser("list")
+    lst = sub.add_parser("list", help="model đã pull về máy")
     lst.add_argument("--all", action="store_true", help="hiện cả id nguồn nội bộ của gateway")
-    pull = sub.add_parser("pull")
+    pull = sub.add_parser("pull", help="tải model (alias | org/repo | org/repo:QUANT)")
     pull.add_argument("spec", help="alias | org/repo | org/repo:QUANT")
     pull.add_argument("--file", help="chỉ định thẳng file trong repo")
-    run = sub.add_parser("run")
+    run = sub.add_parser("run", help="chạy thử model với 1 câu hỏi")
     run.add_argument("model")
     run.add_argument("prompt", nargs="?")
-    rm = sub.add_parser("rm")
+    rm = sub.add_parser("rm", help="xóa model (giữ file nếu model khác dùng chung)")
     rm.add_argument("model")
     crt = sub.add_parser("create", help="tạo model từ Modelfile (FROM model đã pull)")
     crt.add_argument("name")
@@ -39,12 +52,12 @@ def build_parser() -> argparse.ArgumentParser:
     cp = sub.add_parser("cp", aliases=["copy"], help="nhân bản model đã pull (không tải lại)")
     cp.add_argument("src")
     cp.add_argument("dst")
-    sub.add_parser("ps")
-    show = sub.add_parser("show")
+    sub.add_parser("ps", help="model đang chạy")
+    show = sub.add_parser("show", help="chi tiết model (Modelfile, file, params)")
     show.add_argument("model")
-    stop = sub.add_parser("stop", aliases=["unload"])
+    stop = sub.add_parser("stop", aliases=["unload"], help="dừng model đang chạy")
     stop.add_argument("model", nargs="?")
-    usr = sub.add_parser("user", help="tài khoản đăng nhập (bắt buộc cho model cloud)")
+    usr = sub.add_parser("user", help=argparse.SUPPRESS)
     usr_sub = usr.add_subparsers(dest="user_cmd", required=True)
     usr_add = usr_sub.add_parser("add")
     usr_add.add_argument("name")
@@ -56,11 +69,11 @@ def build_parser() -> argparse.ArgumentParser:
     usr_pw.add_argument("--password", default=None)
     usr_rm = usr_sub.add_parser("rm")
     usr_rm.add_argument("name")
-    lg = sub.add_parser("login", help="đăng nhập lấy token (Bearer) từ server")
-    lg.add_argument("--url", default=None, help="mặc định http://127.0.0.1:<api_port>")
+    lg = sub.add_parser("login", help="đăng nhập monas.io.vn lấy token dùng model cloud")
+    lg.add_argument("--url", default=None, help="mặc định https://monas.io.vn")
     lg.add_argument("-u", "--user", default=None)
     lg.add_argument("--password", default=None, help="bỏ trống → hỏi")
-    key = sub.add_parser("key", help="API key tĩnh (legacy — dùng `mn user` cho tài khoản)")
+    key = sub.add_parser("key", help=argparse.SUPPRESS)
     key_sub = key.add_subparsers(dest="key_cmd", required=True)
     key_add = key_sub.add_parser("add")
     key_add.add_argument("user")
@@ -68,44 +81,56 @@ def build_parser() -> argparse.ArgumentParser:
     key_sub.add_parser("list")
     key_rm = key_sub.add_parser("rm")
     key_rm.add_argument("user_or_key")
-    tun = sub.add_parser("tunnel")
+    tun = sub.add_parser("tunnel", help=argparse.SUPPRESS)
     tun.add_argument("--port", type=int, default=None)
     tun.add_argument("--token", default=None, help="named tunnel token (hoặc MONAS_TUNNEL_TOKEN); thiếu = quick tunnel")
-    upd = sub.add_parser("update")
+    upd = sub.add_parser("update", help="kiểm tra/cập nhật bản mới")
     upd.add_argument("--check", action="store_true", help="chỉ kiểm tra bản mới, không cài")
-    idx = sub.add_parser("index")
+    idx = sub.add_parser("index", help="đánh index tài liệu cho RAG")
     idx.add_argument("path", help="file hoặc thư mục (.txt/.md/.pdf)")
     idx.add_argument("--name")
-    rg = sub.add_parser("rag")
+    rg = sub.add_parser("rag", help="hỏi trên tài liệu đã index")
     rg.add_argument("name")
     rg.add_argument("question")
     rg.add_argument("--top-k", type=int, default=6)
     rg.add_argument("--model")
-    summ = sub.add_parser("summary")
+    summ = sub.add_parser("summary", help="tóm tắt file/tài liệu")
     summ.add_argument("path")
     summ.add_argument("--focus")
     summ.add_argument("--model")
-    ask = sub.add_parser("ask")
+    ask = sub.add_parser("ask", help="hỏi nhanh 1 câu (kèm --image nếu cần)")
     ask.add_argument("question")
     ask.add_argument("--image")
     ask.add_argument("--model")
-    sub.add_parser("chat")
-    vid = sub.add_parser("video")
+    sub.add_parser("chat", help="chat nhiều lượt trong terminal")
+    vid = sub.add_parser("video", help="hỏi về nội dung video")
     vid.add_argument("path")
     vid.add_argument("question")
-    stt = sub.add_parser("stt")
+    stt = sub.add_parser("stt", help="chuyển giọng nói thành chữ")
     stt.add_argument("file")
     stt.add_argument("--language")
-    tts = sub.add_parser("tts")
+    tts = sub.add_parser("tts", help="đọc văn bản thành audio")
     tts.add_argument("text")
     tts.add_argument("-o", "--out", required=True)
     tts.add_argument("--voice", default="vi", help="vi | en | <tên piper voice>")
-    usg = sub.add_parser("usage", help="token đã dùng theo user/model (để tính tiền)")
+    usg = sub.add_parser("usage", help=argparse.SUPPRESS)
     usg.add_argument("--days", type=int, default=None)
     usg.add_argument("--user")
     usg.add_argument("--price", action="store_true", help="quy ra USD: giá gốc + giá bán (× cloud_markup)")
-    sub.add_parser("voice")
+    sub.add_parser("voice", help="giọng TTS có sẵn trong máy")
+    _hide_suppressed(p)
     return p
+
+
+def _hide_suppressed(p: argparse.ArgumentParser) -> None:
+    """argparse in literal '==SUPPRESS==' cho subparser ẩn → lọc khỏi danh sách help.
+
+    Chỉ đụng danh sách hiển thị (_choices_actions); `choices` giữ nguyên nên lệnh vẫn chạy.
+    """
+    for act in p._actions:  # noqa: SLF001 — không có API công khai cho việc này
+        if isinstance(act, argparse._SubParsersAction):  # noqa: SLF001
+            act._choices_actions = [c for c in act._choices_actions  # noqa: SLF001
+                                    if getattr(c, "help", None) != argparse.SUPPRESS]
 
 
 def _c(code: str) -> str:
@@ -568,10 +593,10 @@ def _run(argv: list[str] | None = None) -> int:
         except RuntimeError as e:
             print(e)
             return 1
-        if (cfg.models_dir / entry["dest"]).exists():  # còn model khác dùng chung thư mục gguf
+        if entry.get("kept"):  # model create/cp khác còn dùng chung file
             print(f"đã xóa {args.model} (giữ file — model khác dùng chung thư mục)")
         else:
-            print(f"đã xóa {args.model} ({', '.join(entry['files'])})")
+            print(f"đã xóa {args.model} ({', '.join(entry.get('files') or [])})")
         return 0
     if args.cmd == "index":
         from omni import rag as rag_mod

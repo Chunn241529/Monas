@@ -1,5 +1,7 @@
 import pytest
 
+from omni.cli import build_parser
+
 from omni.cli import main
 
 
@@ -332,3 +334,20 @@ def test_usage_empty(cfg, monkeypatch, capsys):
     monkeypatch.setattr("omni.cli.Config", lambda: cfg)
     assert main(["usage", "--days", "7"]) == 0
     assert "(trống)" in capsys.readouterr().out
+
+
+def test_help_clean_and_hides_backend_commands(capsys):
+    import pytest
+
+    with pytest.raises(SystemExit):
+        build_parser().parse_args(["-h"])
+    out = capsys.readouterr().out
+    assert "pull" in out and "ask" in out and "monas.io.vn" in out
+    for hidden in ("\n    tunnel", "\n    usage", "\n    key", "==SUPPRESS=="):
+        assert hidden not in out
+    assert "user add" not in out
+
+
+def test_hidden_command_still_works(capsys):
+    args = build_parser().parse_args(["usage", "--days", "1"])
+    assert args.cmd == "usage"

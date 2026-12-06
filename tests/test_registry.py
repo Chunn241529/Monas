@@ -137,3 +137,29 @@ def test_gguf_paths(cfg):
     assert mmproj.name == "mmproj-x.gguf"
     with pytest.raises(RuntimeError, match="mn pull"):
         registry.gguf_paths(cfg.models_dir, "missing")
+
+
+def test_rm_base_keeps_derived_models_and_files(tmp_path, monkeypatch):
+    """Xóa model gốc không được xóa lây entry create/cp — file giữ tới khi entry cuối bị xóa."""
+    import json
+
+    from omni import modelfile, registry
+
+    monkeypatch.setenv("MONAS_PRICING", str(tmp_path / "none.json"))
+    (tmp_path / "base").mkdir()
+    (tmp_path / "base" / "b.gguf").write_bytes(b"x")
+    (tmp_path / "manifest.json").write_text(json.dumps(
+        {"base": {"repo": "r", "kind": "llm", "files": ["b.gguf"], "dest": "base"}}), encoding="utf-8")
+    modelfile.create("c1", tmp_path, "FROM base\nSYSTEM hi")
+    modelfile.copy("base", "c2", tmp_path)
+
+    e = registry.remove("base", tmp_path)
+    assert e["kept"] is True
+    mf = registry.manifest(tmp_path)
+    assert set(mf) == {"c1", "c2"}  # không xóa lây
+    assert (tmp_path / "base" / "b.gguf").exists()
+
+    registry.remove("c1", tmp_path)
+    registry.remove("c2", tmp_path)
+    assert registry.manifest(tmp_path) == {}
+    assert not (tmp_path / "base").exists()  # entry cuối → xóa file
