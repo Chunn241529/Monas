@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import secrets
 import signal
 import socket
 import subprocess
@@ -87,9 +88,38 @@ def _assign_to_job(proc) -> None:
         pass
 
 
+def is_local(models_dir: Path, model_id: str) -> bool:
+    """Model đã pull về máy và chat được (llm/embed) → llama-server; còn lại để 9router."""
+    e = registry.manifest(Path(models_dir)).get(model_id)
+    return bool(e and e["kind"] in ("llm", "embed"))
+
+
+_LOAD_HINTS = {
+    "unknown pre-tokenizer type": "llama.cpp đi kèm chưa hỗ trợ định dạng model này — chạy `mn update` "
+                                  "(hoặc cập nhật bin\\llama-server.exe) rồi thử lại",
+    "unknown model architecture": "llama.cpp đi kèm quá cũ cho kiến trúc model này — chạy `mn update`",
+    "error loading model": "model hỏng/thiếu file hoặc llama.cpp quá cũ — thử `mn rm` rồi `mn pull` lại",
+}
+
+
+def load_error_hint(log: Path) -> str:
+    """Đọc đuôi log llama-server → gợi ý việc cần làm (vd pre-tokenizer mới cần llama.cpp mới)."""
+    try:
+        tail = Path(log).read_bytes()[-4000:].decode("utf-8", "replace")
+    except OSError:
+        return ""
+    for needle, hint in _LOAD_HINTS.items():
+        if needle in tail:
+            return hint
+    return ""
+
+
 @dataclass
 class LlamaRuntime:
     config: Config
+
+    def is_local(self, model_id: str) -> bool:
+        return is_local(self.config.models_dir, model_id)
 
     @property
     def _state_path(self) -> Path:
@@ -143,7 +173,10 @@ class LlamaRuntime:
         gguf, mmproj = registry.gguf_paths(self.config.models_dir, model_id)
         port = _free_port()
         base_url = f"http://127.0.0.1:{port}"
+        api_key = secrets.token_urlsafe(24)  # llama-server mở trên localhost nhưng có key riêng
         cmd = [str(find_llama_server()), "-m", str(gguf), "--port", str(port), "-ngl", str(self.config.ngl)]
+        cmd += ["--api-key", api_key]  # chặn trang web lạ gọi ké llama-server (CORS mặc định *)
+        cmd += ["--jinja"]  # bắt buộc để llama-server parse tool_calls theo chat template của model
         cmd += list(extra_args)
         if self.config.ctx_size:
             cmd += ["--ctx-size", str(self.config.ctx_size)]
@@ -160,14 +193,22 @@ class LlamaRuntime:
         deadline = time.monotonic() + 60
         while time.monotonic() < deadline:
             if self._healthy(base_url):
-                st[model_id] = {"pid": proc.pid, "port": port, "base_url": base_url}
+                st[model_id] = {"pid": proc.pid, "port": port, "base_url": base_url, "api_key": api_key}
                 self._write_state(st)
                 return base_url
             if proc.poll() is not None:
-                raise RuntimeError(f"llama-server thoát sớm (exit {proc.poll()}) — xem {log}")
+                hint = load_error_hint(log)
+                raise RuntimeError(f"llama-server thoát sớm (exit {proc.poll()})" +
+                                   (f": {hint} — " if hint else " — ") + f"xem {log}")
             time.sleep(0.5)
         proc.kill()
-        raise RuntimeError(f"llama-server không healthy sau 60s — xem {log}")
+        hint = load_error_hint(log)
+        raise RuntimeError("llama-server không healthy sau 60s" +
+                           (f": {hint} — " if hint else " — ") + f"xem {log}")
+
+    def api_key(self, model_id: str) -> str:
+        """Key ngẫu nhiên của llama-server đang chạy model này (spawn kèm --api-key)."""
+        return str((self._read_state().get(model_id) or {}).get("api_key") or "")
 
     def unload(self, model_id: str | None = None) -> None:
         st = self._read_state()

@@ -112,3 +112,28 @@ def test_helper_ps_escapes_quotes_in_path():
     ps = updater._helper_ps(r"C:\x\a'b.exe")
     assert "a''b" in ps  # nháy đơn đã escape, không breakout được
 
+
+
+def test_refresh_downloads_and_pending_roundtrip(monkeypatch, tmp_path):
+    import sys
+    from pathlib import Path
+
+    info = {"available": True, "current": "0.1.0", "latest": "v9.9.9", "asset_name": "monas-9.9.9-setup.exe",
+            "asset_url": "http://x/setup", "size": 3, "error": None}
+    monkeypatch.setattr(updater, "check_update", lambda timeout=15: dict(info))
+    monkeypatch.setattr(updater, "download",
+                        lambda url, dest, progress=None: Path(dest).write_bytes(b"x") and Path(dest))
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+
+    st = updater.refresh()
+    assert st.get("ready"), st
+    p = updater.pending()
+    assert p and p["latest"] == "v9.9.9" and Path(p["path"]).is_file()
+
+
+def test_refresh_clears_pending_when_up_to_date(monkeypatch):
+    monkeypatch.setattr(updater, "check_update",
+                        lambda timeout=15: {"available": False, "current": "0.1.0", "latest": "v0.1.0",
+                                           "asset_name": None, "asset_url": None, "size": 0, "error": None})
+    st = updater.refresh()
+    assert not st.get("ready") and updater.pending() is None

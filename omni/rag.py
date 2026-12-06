@@ -115,10 +115,12 @@ class Embedder:
 
     def embed(self, texts: list[str], batch: int = 16) -> np.ndarray:
         base = self.runtime.ensure(self.model_id, extra_args=("--embeddings", "--pooling", "last"))
+        key = getattr(self.runtime, "api_key", lambda m: "")(self.model_id)
+        hdr = {"Authorization": f"Bearer {key}"} if key else {}
         vecs: list[list[float]] = []
-        with httpx.Client(timeout=300) as c:
+        with httpx.Client(timeout=300, headers=hdr) as c:
             for i in range(0, len(texts), batch):
-                r = c.post(f"{base}/v1/embeddings", json={"input": texts[i:i + batch]})
+                r = c.post(f"{base}/v1/embeddings", json={"input": texts[i:i + batch]}, headers=hdr)
                 r.raise_for_status()
                 vecs += [d["embedding"] for d in r.json()["data"]]
         arr = np.asarray(vecs, dtype=np.float32)

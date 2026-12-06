@@ -7,11 +7,20 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.request
 from pathlib import Path
 
 GITHUB_REPO = "Chunn241529/Monas"
-API_LATEST = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
+
+
+def _repo() -> str:
+    """Repo phát hành; đổi bằng MONAS_UPDATE_REPO khi fork/self-host."""
+    return os.environ.get("MONAS_UPDATE_REPO", GITHUB_REPO).strip() or GITHUB_REPO
+
+
+def api_latest() -> str:
+    return f"https://api.github.com/repos/{_repo()}/releases/latest"
 
 
 def _parse_ver(v: str) -> tuple:
@@ -31,6 +40,40 @@ def _ps_quote(s: str) -> str:
     return "'" + str(s).replace("'", "''") + "'"
 
 
+def state_path() -> Path:
+    return Path.home() / ".omni" / "update.json"
+
+
+def pending() -> dict | None:
+    """Bản mới đã tải xong, chờ áp dụng lúc khởi động. None nếu không có."""
+    try:
+        st = json.loads(state_path().read_text(encoding="utf-8"))
+    except (FileNotFoundError, json.JSONDecodeError):
+        return None
+    p = Path(st.get("path") or "")
+    return st if st.get("ready") and p.is_file() else None
+
+
+def refresh(timeout: float = 15) -> dict:
+    """Kiểm tra release mới nhất; bản cài (frozen) thì tải luôn vào ~/.omni/updates."""
+    info = check_update(timeout)
+    st = dict(info, checked_at=int(time.time()))
+    if info.get("available") and info.get("asset_url") and getattr(sys, "frozen", False):
+        dest = Path.home() / ".omni" / "updates" / (info.get("asset_name") or "monas-update")
+        try:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            download(info["asset_url"], dest)
+            st.update(path=str(dest), ready=True)
+        except Exception as e:  # noqa: BLE001 — mạng đứt chỉ ghi nhận, lần sau thử lại
+            st["error"] = f"tải thất bại: {e}"
+    try:
+        state_path().parent.mkdir(parents=True, exist_ok=True)
+        state_path().write_text(json.dumps(st, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
+    return st
+
+
 def current_version() -> str:
     from omni.config import APP_VERSION
     return APP_VERSION
@@ -44,7 +87,7 @@ def check_update(timeout: float = 15) -> dict:
     from omni.config import APP_VERSION
 
     try:
-        req = urllib.request.Request(API_LATEST, headers={
+        req = urllib.request.Request(api_latest(), headers={
             "Accept": "application/vnd.github+json", "User-Agent": "monas"})
         with urllib.request.urlopen(req, timeout=timeout) as r:
             rel = json.loads(r.read().decode())

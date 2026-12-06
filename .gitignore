@@ -2,6 +2,7 @@
 release/
 build/
 dist/
+webd/target/
 *.log
 
 # python
@@ -31,3 +32,12 @@ web/shots/
 # os
 .DS_Store
 Thumbs.db
+agentterm/
+webd/shots/
+
+# training data/checkpoints (nặng, không commit)
+training/.cache/
+training/checkpoints/
+training/repos/
+training/workspace_monas/
+training/_bench/

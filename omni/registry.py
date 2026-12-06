@@ -80,7 +80,7 @@ def resolve(spec: str, file: str | None = None) -> ModelSpec:
         a = ALIASES[spec]
         return ModelSpec(spec, a["repo"], a["kind"], list(a.get("files", [])), _slug(spec))
     if "/" not in spec:
-        raise ValueError(f"spec không rõ: {spec!r} — alias {sorted(ALIASES)} hoặc org/repo[:QUANT]")
+        raise ValueError(f"spec không rõ: {spec!r} — alias {sorted(ALIASES)} hoặc `mn pull org/repo[:QUANT]`")
     repo, _, quant = spec.partition(":")
     paths = _tree(repo)
     ggufs = [p for p in paths if p.endswith(".gguf") and "mmproj" not in p.lower() and not p.startswith("BF16/")]
@@ -105,20 +105,28 @@ def resolve(spec: str, file: str | None = None) -> ModelSpec:
     return ModelSpec(spec, repo, kind, files, _slug(spec))
 
 
-def _download(client: httpx.Client, url: str, dest: Path) -> None:
+def _download(client: httpx.Client, url: str, dest: Path, progress=None) -> None:
     if dest.exists() and dest.stat().st_size > 0:
         return  # đã tải rồi — pull lại chỉ tải file thiếu
     part = dest.with_suffix(dest.suffix + ".part")
-    mode = "ab" if part.exists() else "wb"
-    with client.stream("GET", url, follow_redirects=True) as r:
+    done = part.stat().st_size if part.exists() else 0
+    headers = {"Range": f"bytes={done}-"} if done else {}
+    with client.stream("GET", url, headers=headers, follow_redirects=True) as r:
         r.raise_for_status()
-        with open(part, mode) as f:
+        if done and r.status_code != 206:  # server bỏ qua Range → file .part vô dụng, tải lại từ đầu
+            done = 0
+        total = done + int(r.headers.get("content-length") or 0)
+        with open(part, "ab" if done else "wb") as f:
             for chunk in r.iter_bytes(1 << 20):
                 f.write(chunk)
+                done += len(chunk)
+                if progress:
+                    progress(dest.name, done, total)
     part.replace(dest)
 
 
-def pull(spec: str, models_dir: Path, file: str | None = None, client: httpx.Client | None = None) -> dict:
+def pull(spec: str, models_dir: Path, file: str | None = None, client: httpx.Client | None = None,
+         progress=None) -> dict:
     models_dir = Path(models_dir)
     models_dir.mkdir(parents=True, exist_ok=True)
     m = resolve(spec, file)
@@ -131,7 +139,7 @@ def pull(spec: str, models_dir: Path, file: str | None = None, client: httpx.Cli
         dest.mkdir(parents=True, exist_ok=True)
         c = client or httpx.Client(timeout=60)
         for rel in m.files:
-            _download(c, f"{HF}/{m.repo}/resolve/main/{rel}", dest / Path(rel).name)
+            _download(c, f"{HF}/{m.repo}/resolve/main/{rel}", dest / Path(rel).name, progress=progress)
     entry = {
         "repo": m.repo,
         "kind": m.kind,
@@ -151,7 +159,12 @@ def remove(spec: str, models_dir: Path) -> dict:
     e = mf.pop(spec, None)
     if not e:
         raise RuntimeError(f"model {spec!r} chưa pull — không có gì để xóa")
-    shutil.rmtree(models_dir / e["dest"], ignore_errors=True)
+    deps = [s for s, o in mf.items() if o.get("base") == spec]
+    if deps:
+        raise RuntimeError(f"{spec!r} là base của {', '.join(deps)} — xóa các model đó trước")
+    shared = [s for s, o in mf.items() if o.get("dest") == e.get("dest")]
+    if not shared:  # model dẫn xuất/copy dùng chung thư mục gguf → xóa entry cuối mới xóa file
+        shutil.rmtree(models_dir / e["dest"], ignore_errors=True)
     (models_dir / "manifest.json").write_text(json.dumps(mf, ensure_ascii=False, indent=2), encoding="utf-8")
     return e
 
@@ -165,7 +178,8 @@ def list_models(models_dir: Path) -> list[dict]:
     for spec, e in sorted(manifest(models_dir).items()):
         dest = Path(models_dir) / e["dest"]
         size = sum(f.stat().st_size for f in dest.rglob("*") if f.is_file()) if dest.exists() else 0
-        rows.append({"spec": spec, "repo": e["repo"], "kind": e["kind"], "size": size})
+        rows.append({"spec": spec, "repo": e["repo"], "kind": e["kind"], "size": size,
+                     "base": e.get("base", "")})
     return rows
 
 

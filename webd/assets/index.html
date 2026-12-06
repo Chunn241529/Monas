@@ -1,0 +1,381 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>monas — tài khoản</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Crect width=%2716%27 height=%2716%27 rx=%273%27 fill=%27%230f5132%27/%3E%3Cpath d=%27M4 11V5l4 4 4-4v6%27 stroke=%27white%27 fill=%27none%27 stroke-width=%271.4%27/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg:#fbfbfa; --panel:#ffffff; --ink:#161616; --muted:#6f6f6b; --line:#dededa;
+    --accent:#0f5132; --accent-ink:#ffffff; --danger:#a4262c; --ok:#0f5132;
+    --mono:ui-monospace,"Cascadia Mono",Consolas,"SF Mono",monospace;
+    --sans:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg:#0e1013; --panel:#14171b; --ink:#e8e8e4; --muted:#9a9a93; --line:#2a2e34;
+      --accent:#7fd4a0; --accent-ink:#06210f; --danger:#ff8f8f; --ok:#7fd4a0;
+    }
+  }
+  * { box-sizing:border-box; }
+  html,body { margin:0; }
+  body {
+    background:var(--bg); color:var(--ink);
+    font:14px/1.55 var(--sans);
+    -webkit-font-smoothing:antialiased;
+  }
+  a { color:var(--accent); text-decoration:none; }
+  a:hover { text-decoration:underline; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; border-radius:2px; }
+  code, pre, .num, .tok { font-family:var(--mono); font-variant-numeric:tabular-nums; }
+
+  .bar {
+    display:flex; align-items:baseline; justify-content:space-between; gap:16px;
+    padding:14px 24px; border-bottom:1px solid var(--line);
+  }
+  .brand { font-weight:600; letter-spacing:.01em; }
+  .brand small { color:var(--muted); font-weight:400; margin-left:8px; font-size:12px; }
+  .bar .who { color:var(--muted); font-size:12.5px; display:flex; gap:14px; align-items:baseline; }
+  .bar .who b { color:var(--ink); font-weight:600; }
+
+  main { max-width:880px; margin:0 auto; padding:28px 24px 72px; }
+  h1 { font-size:19px; font-weight:600; margin:0 0 4px; letter-spacing:-.01em; }
+  .lede { color:var(--muted); margin:0 0 22px; max-width:60ch; }
+  h2 {
+    font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.09em;
+    color:var(--muted); margin:30px 0 10px; padding-top:18px; border-top:1px solid var(--line);
+  }
+  section:first-of-type h2 { border-top:0; padding-top:0; margin-top:22px; }
+
+  form.stack { display:flex; flex-direction:column; gap:12px; max-width:360px; }
+  label { font-size:12.5px; color:var(--muted); display:flex; flex-direction:column; gap:5px; }
+  input {
+    font:inherit; color:var(--ink); background:var(--panel);
+    border:1px solid var(--line); border-radius:4px; padding:8px 10px; width:100%;
+  }
+  input::placeholder { color:var(--muted); opacity:.7; }
+  input:focus { border-color:var(--accent); outline:none; box-shadow:0 0 0 1px var(--accent); }
+  .hint { font-size:12px; color:var(--muted); }
+  .row { display:flex; gap:8px; align-items:center; }
+  .row input { flex:1; }
+
+  button {
+    font:inherit; font-size:13px; cursor:pointer; border-radius:4px; padding:7px 13px;
+    border:1px solid var(--line); background:var(--panel); color:var(--ink);
+  }
+  button:hover { border-color:var(--ink); }
+  button.primary { background:var(--accent); border-color:var(--accent); color:var(--accent-ink); font-weight:600; }
+  button.primary:hover { filter:brightness(1.06); }
+  button.quiet { border-color:transparent; color:var(--muted); padding:7px 8px; }
+  button.quiet:hover { color:var(--ink); border-color:transparent; text-decoration:underline; }
+  button.danger { border-color:transparent; color:var(--danger); padding:4px 6px; font-size:12.5px; }
+  button.danger:hover { text-decoration:underline; border-color:transparent; }
+  button:disabled { opacity:.5; cursor:default; }
+
+  .msg { font-size:13px; margin:12px 0 0; min-height:1.2em; }
+  .msg.err { color:var(--danger); }
+  .msg.ok { color:var(--ok); }
+
+  .tabs { display:flex; gap:18px; margin:0 0 18px; border-bottom:1px solid var(--line); }
+  .tabs button { border:0; background:none; padding:6px 0 8px; border-bottom:2px solid transparent; border-radius:0; color:var(--muted); }
+  .tabs button[aria-selected="true"] { color:var(--ink); border-bottom-color:var(--accent); font-weight:600; }
+
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th { text-align:left; font-weight:500; color:var(--muted); font-size:11.5px; text-transform:uppercase; letter-spacing:.07em; padding:6px 8px 6px 0; border-bottom:1px solid var(--line); }
+  td { padding:8px 8px 8px 0; border-bottom:1px solid var(--line); vertical-align:top; }
+  td.num, th.num { text-align:right; padding-right:0; }
+  tbody tr:last-child td { border-bottom:0; }
+  .empty { color:var(--muted); padding:12px 0; font-size:13px; }
+
+  .secrect { margin-top:12px; border:1px solid var(--line); border-radius:4px; background:var(--panel); }
+  .secret-head { display:flex; justify-content:space-between; align-items:center; padding:7px 10px; border-bottom:1px solid var(--line); font-size:12px; color:var(--muted); }
+  .secret pre { margin:0; padding:10px; font-size:12.5px; overflow-x:auto; white-space:pre-wrap; word-break:break-all; }
+
+  .kv { display:flex; gap:22px; flex-wrap:wrap; color:var(--muted); font-size:12.5px; margin:6px 0 0; }
+  .kv b { color:var(--ink); font-weight:600; }
+  .foot { margin-top:44px; padding-top:14px; border-top:1px solid var(--line); color:var(--muted); font-size:12px; }
+  .hide { display:none !important; }
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <div class="brand">monas<small>tài khoản</small></div>
+  <div class="who">
+    <span id="who-line"></span>
+    <a href="#" id="logout-link" class="hide">Đăng xuất</a>
+  </div>
+</header>
+
+<main>
+  <div id="msg" class="msg" role="status" aria-live="polite"></div>
+
+  <!-- đăng nhập / đăng ký -->
+  <div id="auth">
+    <h1>Đăng nhập</h1>
+    <p class="lede">Model local dùng tự do, không cần tài khoản. Model cloud cần đăng nhập — hạn mức tính riêng theo ngày.</p>
+
+    <div class="tabs" role="tablist">
+      <button id="tab-login" role="tab" aria-selected="true" onclick="view('login')">Đăng nhập</button>
+      <button id="tab-reg" role="tab" aria-selected="false" onclick="view('reg')">Đăng ký</button>
+    </div>
+
+    <form id="form-login" class="stack" onsubmit="doLogin(event)">
+      <label>Tên đăng nhập<input id="l-user" autocomplete="username" required></label>
+      <label>Mật khẩu<input id="l-pass" type="password" autocomplete="current-password" required></label>
+      <div><button class="primary" type="submit">Đăng nhập</button></div>
+    </form>
+
+    <form id="form-reg" class="stack hide" onsubmit="doRegister(event)">
+      <label>Tên đăng nhập<input id="r-user" autocomplete="username" pattern="[^\s]+" required></label>
+      <label>Mật khẩu (tối thiểu 8 ký tự)<input id="r-pass" type="password" autocomplete="new-password" minlength="8" required></label>
+      <label id="wrap-code" class="hide">Mã mời<input id="r-code" autocomplete="off"></label>
+      <div><button class="primary" type="submit">Tạo tài khoản</button></div>
+    </form>
+  </div>
+
+  <!-- console -->
+  <div id="console" class="hide">
+    <h1>Tài khoản <span id="name"></span></h1>
+    <div class="kv">
+      <span>Cloud: <b id="quota"></b> request/ngày</span>
+      <span>Local: <b>không giới hạn, không cần token</b></span>
+      <span>API: <b class="tok" id="api-base"></b></span>
+    </div>
+
+    <section>
+      <h2>Token</h2>
+      <form class="row" onsubmit="createToken(event)">
+        <input id="t-label" placeholder="nhãn (laptop, điện thoại, bot…)" autocomplete="off">
+        <button type="submit">Tạo token</button>
+      </form>
+      <div id="new-token"></div>
+      <table>
+        <thead><tr><th>Nhãn</th><th>ID</th><th>Tạo</th><th>Hết hạn</th><th></th></tr></thead>
+        <tbody id="tokens"></tbody>
+      </table>
+      <p class="hint">Token chỉ hiện một lần lúc tạo. Gửi kèm: <code>Authorization: Bearer mn-…</code></p>
+    </section>
+
+    <section>
+      <h2>Dùng cloud 7 ngày <button class="quiet" onclick="loadUsage()">Tải lại</button></h2>
+      <table>
+        <thead><tr><th>Ngày</th><th>Model</th><th class="num">Req</th><th class="num">Vào</th><th class="num">Ra</th><th class="num">USD</th></tr></thead>
+        <tbody id="usage"></tbody>
+        <tfoot id="usage-total"></tfoot>
+      </table>
+      <p class="hint">USD là giá bán theo bảng giá của server. Model local không tính tiền.</p>
+    </section>
+  </div>
+
+  <div class="foot">
+    <span>monas · local-first AI stack</span>
+  </div>
+</main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const store = { get: () => localStorage.getItem("monas_token") || "" };
+let token = store.get();
+
+function say(text, kind) {
+  const m = $("msg");
+  m.textContent = text || "";
+  m.className = "msg" + (kind ? " " + kind : "");
+}
+
+async function api(path, opts = {}) {
+  opts.headers = Object.assign({}, opts.headers);
+  if (token) opts.headers["Authorization"] = "Bearer " + token;
+  if (opts.body && !opts.headers["Content-Type"]) opts.headers["Content-Type"] = "application/json";
+  const r = await fetch(path, opts);
+  if (r.status === 401) { signOut(false); throw new Error("phiên hết hạn — đăng nhập lại"); }
+  return r;
+}
+
+async function errText(r) {
+  try {
+    const j = await r.json();
+    return (j.error && j.error.message) || j.detail || String(r.status);
+  } catch { return String(r.status); }
+}
+
+function view(which) {
+  const login = which === "login";
+  $("tab-login").setAttribute("aria-selected", login);
+  $("tab-reg").setAttribute("aria-selected", !login);
+  $("form-login").classList.toggle("hide", !login);
+  $("form-reg").classList.toggle("hide", login);
+  say("");
+}
+
+function setSession(j) {
+  token = j.access_token;
+  localStorage.setItem("monas_token", token);
+  $("auth").classList.add("hide");
+  $("console").classList.remove("hide");
+  $("name").textContent = j.user.name;
+  $("quota").textContent = j.user.quota_per_day;
+  $("who-line").innerHTML = "<b>" + esc(j.user.name) + "</b>";
+  $("logout-link").classList.remove("hide");
+  revealToken(token);
+  loadTokens();
+  loadUsage();
+  loadConfig();
+}
+
+function signOut(message = true) {
+  token = "";
+  localStorage.removeItem("monas_token");
+  $("console").classList.add("hide");
+  $("auth").classList.remove("hide");
+  $("who-line").textContent = "";
+  $("logout-link").classList.add("hide");
+  $("new-token").innerHTML = "";
+  view("login");
+  if (message === true) say("Đã đăng xuất.", "ok");
+}
+
+async function resume() {
+  loadConfig();
+  if (!token) return;
+  try {
+    const r = await api("/auth/me");
+    if (!r.ok) return signOut(false);
+    const me = await r.json();
+    $("auth").classList.add("hide");
+    $("console").classList.remove("hide");
+    $("name").textContent = me.user;
+    $("quota").textContent = me.quota_per_day;
+    $("who-line").innerHTML = "<b>" + esc(me.user) + "</b>";
+    $("logout-link").classList.remove("hide");
+    loadTokens();
+    loadUsage();
+  } catch { signOut(false); }
+}
+
+async function loadConfig() {
+  $("api-base").textContent = location.origin + "/v1";  // một origin: webd proxy /v1 → API
+  try {
+    const j = await (await fetch("/configz")).json();
+    if (!j.register_open) $("wrap-code").classList.remove("hide");
+  } catch {}
+}
+
+async function doLogin(e) {
+  e.preventDefault();
+  say("");
+  const r = await fetch("/auth/login", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username: $("l-user").value.trim(), password: $("l-pass").value }),
+  });
+  if (!r.ok) return say(await errText(r), "err");
+  const j = await r.json();
+  $("l-pass").value = "";
+  setSession(j);
+  say("", "");
+}
+
+async function doRegister(e) {
+  e.preventDefault();
+  say("");
+  const r = await fetch("/auth/register", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      username: $("r-user").value.trim(), password: $("r-pass").value, code: $("r-code").value,
+    }),
+  });
+  if (!r.ok) return say(await errText(r), "err");
+  const j = await r.json();
+  $("r-pass").value = "";
+  setSession(j);
+  say("", "");
+}
+
+async function doLogout(e) {
+  e.preventDefault();
+  try { await api("/auth/logout", { method: "POST" }); } catch {}
+  signOut();
+}
+
+function revealToken(t) {
+  $("new-token").innerHTML =
+    '<div class="secrect"><div class="secret-head"><span>token mới — copy ngay, không xem lại được</span>' +
+    '<button class="quiet" type="button" onclick="copyToken(this)">Copy</button></div>' +
+    "<pre>" + esc(t) + "</pre></div>";
+}
+
+async function copyToken(btn) {
+  const text = btn.closest(".secrect").querySelector("pre").textContent;
+  try { await navigator.clipboard.writeText(text); btn.textContent = "Đã copy"; }
+  catch { btn.textContent = "Chọn tay"; }
+}
+
+async function loadTokens() {
+  const r = await api("/auth/tokens");
+  if (!r.ok) return;
+  const list = (await r.json()).tokens || [];
+  const tb = $("tokens");
+  if (!list.length) { tb.innerHTML = '<tr><td colspan="5" class="empty">chưa có token</td></tr>'; return; }
+  tb.innerHTML = list.map((t) =>
+    "<tr><td>" + (esc(t.label) || '<span class="empty" style="padding:0">—</span>') + "</td>" +
+    '<td class="tok">' + esc(t.id) + "</td>" +
+    "<td>" + fmtDate(t.created) + "</td><td>" + fmtDate(t.expires) + "</td>" +
+    '<td class="num"><button class="danger" type="button" onclick="revokeToken(\'' + esc(t.id) + "')\">Thu hồi</button></td></tr>"
+  ).join("");
+}
+
+async function createToken(e) {
+  e.preventDefault();
+  const r = await api("/auth/tokens", { method: "POST", body: JSON.stringify({ label: $("t-label").value.trim() }) });
+  if (!r.ok) return say(await errText(r), "err");
+  $("t-label").value = "";
+  revealToken((await r.json()).access_token);
+  say("", "");
+  loadTokens();
+}
+
+async function revokeToken(id) {
+  const r = await api("/auth/tokens/" + encodeURIComponent(id), { method: "DELETE" });
+  if (!r.ok) return say(await errText(r), "err");
+  say("Đã thu hồi token " + id, "ok");
+  loadTokens();
+}
+
+async function loadUsage() {
+  const r = await api("/auth/usage?days=7");
+  if (!r.ok) return;
+  const rows = (await r.json()).rows || [];
+  const tb = $("usage"), tf = $("usage-total");
+  if (!rows.length) {
+    tb.innerHTML = '<tr><td colspan="6" class="empty">chưa có request cloud</td></tr>';
+    tf.innerHTML = "";
+    return;
+  }
+  let total = 0;
+  tb.innerHTML = rows.map((u) => {
+    total += u.price || 0;
+    return "<tr><td>" + esc(u.day) + "</td><td>" + esc(u.model) + "</td>" +
+      '<td class="num">' + u.requests + "</td>" +
+      '<td class="num">' + u.prompt.toLocaleString("vi-VN") + "</td>" +
+      '<td class="num">' + u.completion.toLocaleString("vi-VN") + "</td>" +
+      '<td class="num">' + (u.price || 0).toFixed(4) + "</td></tr>";
+  }).join("");
+  tf.innerHTML = '<tr><td colspan="5" class="num" style="color:var(--muted)">tổng</td>' +
+    '<td class="num"><b>' + total.toFixed(4) + "</b></td></tr>";
+}
+
+function fmtDate(ts) { return ts ? new Date(ts * 1000).toLocaleDateString("vi-VN") : "—"; }
+function esc(s) {
+  return String(s == null ? "" : s).replace(/[&<>"']/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+$("logout-link").addEventListener("click", doLogout);
+resume();
+</script>
+</body>
+</html>

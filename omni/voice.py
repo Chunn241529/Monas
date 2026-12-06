@@ -63,7 +63,9 @@ def voice_loop(cfg: Config, runtime) -> None:
         print(f"bạn: {transcript}")
         messages.append({"role": "user", "content": transcript})
         reply = []
-        for tok in chat.complete(runtime, cfg.default_model, messages, stream=True):
+        for kind, tok in chat.complete(runtime, cfg.default_model, messages, stream=True):
+            if kind != chat.CONTENT:  # thinking không đưa vào TTS
+                continue
             print(tok, end="", flush=True)
             reply.append(tok)
         print()

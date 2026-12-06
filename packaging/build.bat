@@ -28,6 +28,14 @@ for %%I in ("%LLAMA%") do set "LLAMADIR=%%~dpI"
 copy /y "%LLAMA%" "%OUT%\bin\" >nul
 for %%D in ("%LLAMADIR%*.dll") do copy /y "%%D" "%OUT%\bin\" >nul
 
+rem webd.exe (web tai khoan, Rust) - build neu co cargo
+where cargo >nul 2>nul && (
+  pushd webd
+  cargo build --release
+  popd
+  if exist "webd\target\release\webd.exe" copy /y "webd\target\release\webd.exe" "%OUT%\bin\" >nul
+) || echo [canh bao] khong thay cargo — bo qua webd.exe
+
 rem ffmpeg.exe
 set FF=
 for %%I in (ffmpeg.exe) do set "FF=%%~$PATH:I"

@@ -1,0 +1,199 @@
+{
+  "_comment": "Giá GỐC (buy) USD/1M token admin trả provider, lấy giá PEAK (cao nhất) để không bao giờ lỗ. Bán = gốc × markup (riêng từng model, thiếu thì × Config.cloud_markup). `mn usage --price` quy ra tiền; sửa tay file này khi provider đổi giá. keys in `routes` = id CÔNG KHAI duy nhất user thấy; chuỗi phía sau là nguồn dự phòng theo thứ tự — nguồn trước lỗi/hết hạn mức (401/402/403/404/429/5xx) thì tự nhảy nguồn kế.",
+  "_sources": {
+    "checked": "2026-12-06",
+    "deepseek": "https://api-docs.deepseek.com/quick_start/pricing/ (peak: flash $0.30/$1.20, cache $0.006; pro $1.32/$3.96, cache $0.044)",
+    "gemini": "https://aistudio.google.com/docs/pricing (3.8/3.6 flash $0.75/$3.75 tới 2026-12-31, từ 2027-01-01 $1.50/$7.50)",
+    "kimi": "https://platform.moonshot.ai/docs/pricing (k3 $3/$15, k3.1-pro $2/$10)",
+    "glm": "https://docs.z.ai/guides/overview/pricing (glm-5.3 $1.40/$4.40, flash $0.15/$0.50)",
+    "openai_tham_khao": "https://developers.openai.com/api/docs/pricing (gpt-5.1 $1.25/$10, gpt-5-mini $0.25/$2.00 — chưa bán qua gateway)"
+  },
+  "models": {
+    "Monas-flash": {
+      "in": 0.3,
+      "out": 1.2,
+      "cache_in": 0.006,
+      "markup": 1.3333,
+      "note": "DeepSeek V4.1 Flash — giá peak chính thức"
+    },
+    "Monas-pro": {
+      "in": 1.32,
+      "out": 3.96,
+      "cache_in": 0.044,
+      "markup": 1.5,
+      "note": "DeepSeek V4 Pro — giá peak chính thức"
+    },
+    "MoseFlash": {
+      "in": 0.75,
+      "out": 3.75,
+      "cache_in": 0.075,
+      "markup": 1.6,
+      "note": "Gemini 3.8 Flash (giá 2026; từ 2027-01-01 gấp đôi → phải tăng giá bán)"
+    },
+    "Monas-vision": {
+      "in": 0.75,
+      "out": 3.75,
+      "cache_in": 0.075,
+      "markup": 1.6,
+      "note": "Gemini 3.8 Flash (giá 2026; từ 2027-01-01 gấp đôi → phải tăng giá bán)"
+    },
+    "ds/deepseek-v4.1-flash": {
+      "in": 0.3,
+      "out": 1.2,
+      "cache_in": 0.006,
+      "markup": 1.3333,
+      "note": "DeepSeek V4.1 Flash — giá peak chính thức"
+    },
+    "ds/deepseek-v4-flash": {
+      "in": 0.3,
+      "out": 1.2,
+      "cache_in": 0.006,
+      "markup": 1.3333,
+      "note": "DeepSeek V4.1 Flash — giá peak chính thức"
+    },
+    "ds/deepseek-v4-flash-vision-exp": {
+      "in": 0.3,
+      "out": 1.2,
+      "cache_in": 0.006,
+      "markup": 1.3333,
+      "note": "DeepSeek V4.1 Flash — giá peak chính thức"
+    },
+    "ds/deepseek-flash": {
+      "in": 0.3,
+      "out": 1.2,
+      "cache_in": 0.006,
+      "markup": 1.3333,
+      "note": "DeepSeek V4.1 Flash — giá peak chính thức"
+    },
+    "ds/deepseek-chat": {
+      "in": 0.3,
+      "out": 1.2,
+      "cache_in": 0.006,
+      "markup": 1.3333,
+      "note": "DeepSeek V4.1 Flash — giá peak chính thức"
+    },
+    "ds/deepseek-reasoner": {
+      "in": 0.3,
+      "out": 1.2,
+      "cache_in": 0.006,
+      "markup": 1.3333,
+      "note": "DeepSeek V4.1 Flash — giá peak chính thức"
+    },
+    "ds/deepseek-v4-pro": {
+      "in": 1.32,
+      "out": 3.96,
+      "cache_in": 0.044,
+      "markup": 1.5,
+      "note": "DeepSeek V4 Pro — giá peak chính thức"
+    },
+    "ds/deepseek-v4-pro-max": {
+      "in": 1.32,
+      "out": 3.96,
+      "cache_in": 0.044,
+      "markup": 1.5,
+      "note": "DeepSeek V4 Pro — giá peak chính thức"
+    },
+    "ds/deepseek-v4-pro-none": {
+      "in": 1.32,
+      "out": 3.96,
+      "cache_in": 0.044,
+      "markup": 1.5,
+      "note": "DeepSeek V4 Pro — giá peak chính thức"
+    },
+    "monas-prod/deepseek-ai/DeepSeek-V4.1-Flash": {
+      "in": 0.3,
+      "out": 1.2,
+      "cache_in": 0.006,
+      "markup": 1.3333,
+      "note": "DeepSeek V4.1 Flash — giá peak chính thức"
+    },
+    "monas-prod/deepseek-ai/DeepSeek-V4.1-Flash-1017": {
+      "in": 0.3,
+      "out": 1.2,
+      "cache_in": 0.006,
+      "markup": 1.3333,
+      "note": "DeepSeek V4.1 Flash — giá peak chính thức"
+    },
+    "gemini/gemini-3.8-flash": {
+      "in": 0.75,
+      "out": 3.75,
+      "cache_in": 0.075,
+      "markup": 1.6,
+      "note": "Gemini 3.8 Flash (giá 2026; từ 2027-01-01 gấp đôi → phải tăng giá bán)"
+    },
+    "gemini/gemini-3.7-flash": {
+      "in": 0.75,
+      "out": 3.75,
+      "cache_in": 0.075,
+      "markup": 1.6,
+      "note": "Gemini 3.8 Flash (giá 2026; từ 2027-01-01 gấp đôi → phải tăng giá bán)"
+    },
+    "gemini/gemini-3.6-flash": {
+      "in": 0.75,
+      "out": 3.75,
+      "cache_in": 0.075,
+      "markup": 1.6,
+      "note": "Gemini 3.8 Flash (giá 2026; từ 2027-01-01 gấp đôi → phải tăng giá bán)"
+    },
+    "monas-prod/moonshotai/Kimi-K3": {
+      "in": 3.0,
+      "out": 15.0,
+      "cache_in": 0.3,
+      "markup": 1.4,
+      "note": "Kimi K3"
+    },
+    "monas-prod/moonshotai/Kimi-K3.1-Pro": {
+      "in": 2.0,
+      "out": 10.0,
+      "cache_in": 0.2,
+      "markup": 1.4,
+      "note": "Kimi K3.1 Pro"
+    },
+    "monas-prod/GLM-5.3": {
+      "in": 1.4,
+      "out": 4.4,
+      "cache_in": 0.26,
+      "markup": 1.5,
+      "note": "GLM-5.3"
+    },
+    "monas-prod/zai-org/GLM-5.3-Flash": {
+      "in": 0.15,
+      "out": 0.5,
+      "cache_in": 0.03,
+      "markup": 1.6,
+      "note": "GLM-5.3-Flash"
+    }
+  },
+  "routes": {
+    "Monas-flash": [
+      "ds/deepseek-v4.1-flash",
+      "ds/deepseek-v4-flash",
+      "ds/deepseek-flash",
+      "ds/deepseek-chat",
+      "deepseek-web/deepseek-v4-flash",
+      "deepseek-web/deepseek-chat",
+      "oc/deepseek-v4.1-flash-free",
+      "ollama/deepseek-v4.1-flash:1017-cloud"
+    ],
+    "Monas-pro": [
+      "ds/deepseek-v4-pro",
+      "ds/deepseek-v4-pro-max",
+      "ds/deepseek-v4-pro-none",
+      "deepseek-web/deepseek-v4-pro",
+      "deepseek-web/DeepSeek-R1",
+      "monas-prod/deepseek-ai/DeepSeek-V4.1-Flash"
+    ],
+    "MoseFlash": [
+      "gemini/gemini-3.8-flash",
+      "gemini/gemini-3.7-flash",
+      "gemini/gemini-3.6-flash",
+      "gemini/gemini-3.5-flash-lite"
+    ],
+    "Monas-vision": [
+      "gemini/gemini-3.8-flash",
+      "gemini/gemini-3.7-flash",
+      "monas-prod/nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-NVFP4",
+      "ds/deepseek-v4-flash-vision-exp"
+    ]
+  }
+}

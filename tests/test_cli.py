@@ -7,7 +7,7 @@ def test_pull_dispatch(cfg, monkeypatch):
     captured = {}
     monkeypatch.setattr("omni.cli.Config", lambda: cfg)
     monkeypatch.setattr("omni.registry.pull",
-                        lambda spec, models_dir, file=None: captured.update(spec=spec, file=file) or
+                        lambda spec, models_dir, file=None, progress=None: captured.update(spec=spec, file=file) or
                         {"repo": "o/r", "kind": "llm", "files": ["a.gguf"], "dest": "d", "pulled_at": "t"})
     assert main(["pull", "org/repo:Q4_K_M", "--file", "a.gguf"]) == 0
     assert captured == {"spec": "org/repo:Q4_K_M", "file": "a.gguf"}
@@ -25,7 +25,7 @@ def test_ask_text_and_image(cfg, monkeypatch, png_file, capsys):
     monkeypatch.setattr("omni.cli.Config", lambda: cfg)
     captured = {}
     monkeypatch.setattr("omni.chat.complete",
-                        lambda runtime, model, msgs, stream=False: captured.update(msgs=msgs, model=model) or iter(["hi"]))
+                        lambda runtime, model, msgs, stream=False, **kw: captured.update(msgs=msgs, model=model) or iter([("content", "hi")]))
     assert main(["ask", "what?", "--image", str(png_file)]) == 0
     assert captured["model"] == cfg.default_model
     content = captured["msgs"][0]["content"]
@@ -82,7 +82,7 @@ def test_run_oneshot_and_chat_loop(cfg, monkeypatch, capsys):
     (cfg.models_dir / "manifest.json").write_text('{"m": {"repo": "o/r", "kind": "llm", "files": ["a.gguf"], "dest": "d", "pulled_at": "t"}}')
     captured = {}
     monkeypatch.setattr("omni.chat.complete",
-                        lambda runtime, model, msgs, stream=False: captured.update(model=model, msgs=msgs) or iter(["ok"]))
+                        lambda runtime, model, msgs, stream=False, **kw: captured.update(model=model, msgs=msgs) or iter([("content", "ok")]))
     assert main(["run", "m", "hi"]) == 0
     assert captured["model"] == "m"
     assert "ok" in capsys.readouterr().out
@@ -124,10 +124,94 @@ def test_repl_history_up_arrow_and_persist(tmp_path):
         assert s.prompt("you> ") == "cau hoi thu nhat"  # ↑ recall từ session trước
 
 
-def test_run_requires_pulled_model(cfg, monkeypatch, capsys):
+def test_run_auto_pulls_missing_model(cfg, monkeypatch, capsys):
+    """`run <model>` chưa có → tự pull (có progress bar) rồi chạy, không bắt user chạy tay."""
+    monkeypatch.setattr("omni.cli.Config", lambda: cfg)
+    pulled = {}
+
+    def fake_pull(spec, models_dir, file=None, progress=None):
+        pulled.update(spec=spec, progress=progress)
+        (cfg.models_dir / "d").mkdir(parents=True, exist_ok=True)
+        (cfg.models_dir / "manifest.json").write_text(
+            '{"m": {"repo": "o/r", "kind": "llm", "files": ["a.gguf"], "dest": "d", "pulled_at": "t"}}')
+        return {"repo": "o/r", "kind": "llm", "files": ["a.gguf"], "dest": "d", "pulled_at": "t"}
+
+    monkeypatch.setattr("omni.registry.pull", fake_pull)
+    monkeypatch.setattr("omni.chat.complete",
+                        lambda runtime, model, msgs, stream=False, **kw: iter([("content", "ok")]))
+    assert main(["run", "m", "hi"]) == 0
+    assert pulled["spec"] == "m" and pulled["progress"] is not None  # bar được truyền xuống pull
+    assert "ok" in capsys.readouterr().out
+
+
+def test_run_unknown_spec_errors(cfg, monkeypatch, capsys):
     monkeypatch.setattr("omni.cli.Config", lambda: cfg)
     assert main(["run", "missing"]) == 1
-    assert "mn pull missing" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "không tải được" in out and "mn pull" in out
+
+
+def test_chat_slash_commands(cfg, monkeypatch, capsys):
+    monkeypatch.setattr("omni.cli.Config", lambda: cfg)
+    cfg.models_dir.mkdir(parents=True, exist_ok=True)
+    (cfg.models_dir / "manifest.json").write_text(
+        '{"m": {"repo": "o/r", "kind": "llm", "files": ["a.gguf"], "dest": "d", "pulled_at": "t"}}')
+    calls = []
+    monkeypatch.setattr("omni.chat.complete",
+                        lambda runtime, model, msgs, stream=False, **kw:
+                        calls.append([m["content"] for m in msgs]) or iter([("content", "đáp")]))
+    prompts = iter(["câu 1", "/new", "/history", "/clean", "/help", "/bogus", "câu 2", "exit"])
+    monkeypatch.setattr("omni.cli._prompt", lambda t="": next(prompts))
+
+    assert main(["run", "m"]) == 0
+    out = capsys.readouterr().out
+    assert "(hội thoại mới)" in out and "(hội thoại trống)" in out  # /new xoá, /history thấy rỗng
+    assert "lệnh trong chat" in out  # /help
+    assert "không rõ" in out  # /bogus không gửi cho model
+    assert calls == [["câu 1"], ["câu 2"]]  # /new reset context thật
+
+
+def test_stream_print_shows_thinking(monkeypatch, capsys):
+    from omni.cli import _stream_print
+
+    monkeypatch.setattr("omni.chat.complete",
+                        lambda runtime, model, msgs, stream=False, **kw:
+                        iter([("thinking", "suy nghĩ"), ("content", "đáp án")]))
+    assert _stream_print(None, "m", []) == "đáp án"  # thinking không vào history
+    out = capsys.readouterr().out
+    assert "thinking> " in out and "suy nghĩ" in out and "đáp án" in out
+
+
+def test_pull_bar_tty_redraws_in_place():
+    import io
+
+    from omni.cli import _PullBar
+
+    class Tty(io.StringIO):
+        def isatty(self):
+            return True
+
+    s = Tty()
+    bar = _PullBar(stream=s)
+    bar("a.gguf", 50, 100)
+    bar("a.gguf", 100, 100)
+    out = s.getvalue()
+    assert out.count("\r") == 2  # vẽ đè tại chỗ, không spam dòng
+    assert "50%" in out and "[============------------]" in out and "100%" in out
+    assert out.endswith("\n")  # kết thúc file thì xuống dòng
+
+
+def test_pull_bar_pipe_prints_deciles():
+    import io
+
+    from omni.cli import _PullBar
+
+    s = io.StringIO()  # isatty False
+    bar = _PullBar(stream=s)
+    for pct in range(0, 101, 1):
+        bar("a.gguf", pct, 100)
+    lines = [ln for ln in s.getvalue().splitlines() if ln.strip()]
+    assert 1 < len(lines) <= 12 and "100%" in lines[-1] and "\r" not in s.getvalue()
 
 
 def test_rm(cfg, monkeypatch, capsys):
@@ -232,3 +316,19 @@ def test_spawn_passes_ctx_and_rope(cfg, monkeypatch):
     assert c[c.index("--rope-scaling") + 1] == "yarn"
     assert c[c.index("--rope-scale") + 1] == "8"
     assert c[c.index("--cache-type-k") + 1] == "q4_0"
+
+
+def test_usage_dispatch(cfg, monkeypatch, capsys):
+    from omni import usage
+
+    monkeypatch.setattr("omni.cli.Config", lambda: cfg)
+    usage.record(cfg.usage_file, "alice", "deepseek-chat", {"prompt_tokens": 10, "completion_tokens": 5})
+    assert main(["usage"]) == 0
+    out = capsys.readouterr().out
+    assert "alice" in out and "deepseek-chat" in out and "TOTAL" in out
+
+
+def test_usage_empty(cfg, monkeypatch, capsys):
+    monkeypatch.setattr("omni.cli.Config", lambda: cfg)
+    assert main(["usage", "--days", "7"]) == 0
+    assert "(trống)" in capsys.readouterr().out

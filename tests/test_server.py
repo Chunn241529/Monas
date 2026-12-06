@@ -39,14 +39,62 @@ def test_chat_completions_stream(cfg, fake_runtime, fake_llama, monkeypatch):
     assert r.status_code == 200
     body = r.text
     assert '"content":"hello"' in body and '"content":" world"' in body
+    assert '"reasoning_content":' in body  # thinking tách khỏi content
     assert body.rstrip().endswith("data: [DONE]")
+    deltas = [json.loads(line[5:])["choices"][0]["delta"]
+              for line in body.splitlines() if line.startswith("data: {")]
+    assert {"reasoning_content": "nghĩ"} in deltas
+    assert '"content":null' not in body  # delta content=null bị lọc
+
+
+def test_chat_non_stream_includes_reasoning(cfg, fake_runtime, fake_llama, monkeypatch):
+    monkeypatch.setattr("omni.chat.httpx.Client", lambda **kw: fake_llama)
+    r = client(cfg, fake_runtime).post("/v1/chat/completions",
+                                       json={"model": "x", "messages": [{"role": "user", "content": "hi"}]})
+    msg = r.json()["choices"][0]["message"]
+    assert (msg["content"], msg["reasoning_content"]) == ("hello world", "nghĩ")
 
 
 def test_chat_stream_skips_null_delta(fake_llama_null):
     from omni import chat as chat_mod
 
-    tokens = list(chat_mod._stream(fake_llama_null, "http://fake", {}))
-    assert tokens == ["hi"]  # delta content=null không được yield None
+    chunks = [tuple(c) for c in chat_mod._stream(fake_llama_null, "http://fake", {})]
+    assert chunks == [("content", "hi")]  # delta content=null không được yield None
+
+
+def test_chat_sampling_opts_forwarded(cfg, fake_runtime, monkeypatch):
+    import httpx
+    seen = {}
+
+    def handler(req):
+        seen.update(json.loads(req.content))
+        return httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}]})
+
+    real = httpx.Client  # giữ class gốc: patch omni.chat.httpx.Client cũng đổi httpx.Client
+    monkeypatch.setattr("omni.chat.httpx.Client",
+                        lambda **kw: real(transport=httpx.MockTransport(handler)))
+    r = client(cfg, fake_runtime).post("/v1/chat/completions", json={
+        "model": "x", "messages": [{"role": "user", "content": "hi"}],
+        "temperature": 0.2, "seed": 42, "n_predict": 16, "bogus": 1})
+    assert r.status_code == 200
+    assert (seen["temperature"], seen["seed"], seen["n_predict"]) == (0.2, 42, 16)
+    assert "bogus" not in seen and seen["model"] == "x"
+
+
+def test_chat_no_opts_means_server_default(cfg, fake_runtime, monkeypatch):
+    import httpx
+    seen = {}
+
+    def handler(req):
+        seen.update(json.loads(req.content))
+        return httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}]})
+
+    real = httpx.Client  # giữ class gốc: patch omni.chat.httpx.Client cũng đổi httpx.Client
+    monkeypatch.setattr("omni.chat.httpx.Client",
+                        lambda **kw: real(transport=httpx.MockTransport(handler)))
+    client(cfg, fake_runtime).post("/v1/chat/completions",
+                                   json={"model": "x", "messages": [{"role": "user", "content": "hi"}]})
+    assert set(seen) == {"model", "messages", "stream"}  # không gửi sampling → llama-server mặc định
 
 
 def test_transcriptions(cfg, fake_runtime, monkeypatch):

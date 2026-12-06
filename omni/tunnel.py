@@ -16,8 +16,8 @@ _URL_RE = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
 
 def run(cfg: Config, port: int | None = None, token: str | None = None) -> int:
     port = port or cfg.api_port
-    if not auth.load_keys(cfg.keys_file):
-        print("từ chối mở tunnel khi chưa có API key — chạy `mn key add <user>` trước")
+    if not auth.has_accounts(cfg):
+        print("từ chối mở tunnel khi chưa có tài khoản/API key — chạy `mn user add <tên>` trước")
         return 1
     token = token or os.environ.get("MONAS_TUNNEL_TOKEN")
     argv = ["cloudflared", "tunnel", "--no-autoupdate"]

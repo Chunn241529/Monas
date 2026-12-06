@@ -18,6 +18,7 @@ for pkg in ("ctranslate2", "faster_whisper", "onnxruntime", "piper", "sounddevic
 datas += [
     (os.path.join(root, "assets", "monas.png"), "assets"),
     (os.path.join(root, "assets", "monas.ico"), "assets"),
+    (os.path.join(root, "omni", "pricing.json"), "omni"),  # bảng giá + id model cloud
 ]
 
 a = Analysis(

@@ -50,12 +50,14 @@ def test_resolve_hf_explicit_file(monkeypatch):
     assert m.files == ["model-Q8_0.gguf"]
 
 
-def test_pull_resume_appends_part(cfg):
-    calls = []
+def test_pull_resume_sends_range(cfg):
+    seen = []
 
     def handler(request):
-        calls.append(str(request.url))
-        return httpx.Response(200, content=b"CD")
+        seen.append(request.headers.get("range"))
+        if request.headers.get("range") == "bytes=2-":
+            return httpx.Response(206, content=b"CD")
+        return httpx.Response(200, content=b"ABCD")
 
     client = httpx.Client(transport=httpx.MockTransport(handler))
     dest_dir = cfg.models_dir / "voice-vi"
@@ -65,10 +67,35 @@ def test_pull_resume_appends_part(cfg):
 
     entry = registry.pull("voice-vi", cfg.models_dir, client=client)
 
-    assert (dest_dir / "vi_VN-vais1000-medium.onnx").read_bytes() == b"ABCD"  # append rồi rename
+    assert (dest_dir / "vi_VN-vais1000-medium.onnx").read_bytes() == b"ABCD"  # resume đúng offset
     assert (dest_dir / "vi_VN-vais1000-medium.onnx.json").read_bytes() == b"done"  # không tải lại
-    assert len(calls) == 1  # file đã có bị bỏ qua
+    assert seen == ["bytes=2-"]  # file đã đủ bị bỏ qua, không request
     assert entry["kind"] == "tts"
+
+
+def test_pull_restarts_when_server_ignores_range(cfg):
+    """Server trả 200 cho Range request (bỏ Range) → phải ghi lại từ đầu, không append lệch."""
+    client = httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(200, content=b"ABCD")))
+    dest_dir = cfg.models_dir / "voice-vi"
+    dest_dir.mkdir(parents=True)
+    (dest_dir / "vi_VN-vais1000-medium.onnx.part").write_bytes(b"XY")
+    (dest_dir / "vi_VN-vais1000-medium.onnx.json").write_bytes(b"done")
+
+    registry.pull("voice-vi", cfg.models_dir, client=client)
+
+    assert (dest_dir / "vi_VN-vais1000-medium.onnx").read_bytes() == b"ABCD"
+
+
+def test_pull_reports_progress(cfg):
+    calls = []
+    client = httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(200, content=b"ABCD")))
+    dest_dir = cfg.models_dir / "voice-vi"
+    dest_dir.mkdir(parents=True)
+    (dest_dir / "vi_VN-vais1000-medium.onnx.json").write_bytes(b"done")  # file thứ 2 bỏ qua
+
+    registry.pull("voice-vi", cfg.models_dir, client=client,
+                  progress=lambda name, done, total: calls.append((name, done, total)))
+    assert calls[-1] == ("vi_VN-vais1000-medium.onnx", 4, 4)
 
 
 def test_pull_stt_uses_snapshot(cfg, monkeypatch):
@@ -91,7 +118,7 @@ def test_manifest_roundtrip_and_list(cfg):
     (cfg.models_dir / "manifest.json").write_text(json.dumps(
         {"x": {"repo": "o/r", "kind": "llm", "files": ["a.gguf"], "dest": "m", "pulled_at": "t"}}))
     rows = registry.list_models(cfg.models_dir)
-    assert rows == [{"spec": "x", "repo": "o/r", "kind": "llm", "size": 5}]
+    assert rows == [{"spec": "x", "repo": "o/r", "kind": "llm", "size": 5, "base": ""}]
 
 
 def test_require_missing_names_pull_command(cfg):
