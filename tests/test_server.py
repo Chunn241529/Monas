@@ -62,6 +62,23 @@ def test_chat_stream_skips_null_delta(fake_llama_null):
     assert chunks == [("content", "hi")]  # delta content=null không được yield None
 
 
+def test_tools_search(cfg, fake_runtime, monkeypatch):
+    class R:
+        def json(self):
+            return {"Heading": "Q", "AbstractText": "A", "AbstractURL": "http://x",
+                    "RelatedTopics": [{"Text": "t1", "FirstURL": "http://t1"}]}
+    monkeypatch.setattr("omni.server.httpx.get", lambda *a, **k: R())
+    r = client(cfg, fake_runtime).post("/tools/search", json={"q": "hello"})
+    assert r.status_code == 200
+    j = r.json()
+    assert j["query"] == "hello" and len(j["results"]) == 2
+    assert j["results"][0]["url"] == "http://x"
+
+
+def test_tools_search_empty_q(cfg, fake_runtime):
+    assert client(cfg, fake_runtime).post("/tools/search", json={}).status_code == 400
+
+
 def test_chat_sampling_opts_forwarded(cfg, fake_runtime, monkeypatch):
     import httpx
     seen = {}

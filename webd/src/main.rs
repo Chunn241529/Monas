@@ -13,7 +13,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use axum::extract::{ConnectInfo, Path, Query, State};
 use axum::body::Body;
 use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode, Uri};
-use axum::response::{Html, IntoResponse, Response};
+use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::{any, delete, get, post};
 use axum::{Json, Router};
 use base64::Engine;
@@ -40,6 +40,7 @@ struct Cfg {
     token_ttl_days: i64,
     markup: f64,
     api_url: String,
+    master_url: String,
 }
 
 impl Cfg {
@@ -75,11 +76,17 @@ impl Cfg {
             markup: num("MONAS_MARKUP", 1.25),
             api_url: std::env::var("MONAS_API_URL")
                 .unwrap_or_else(|_| "http://127.0.0.1:8090".into()),
+            // "" = máy server tổng (auth local); mặc định = server tổng cho web end user
+            master_url: std::env::var("MONAS_MASTER_URL").unwrap_or_else(|_| "https://monas.io.vn".into()),
         }
     }
     fn accounts(&self) -> PathBuf { self.home.join("accounts.json") }
     fn keys(&self) -> PathBuf { self.home.join("keys.json") }
     fn usage(&self) -> PathBuf { self.home.join("usage.jsonl") }
+    fn master_mode(&self) -> bool {
+        let m = self.master_url.trim();
+        !m.is_empty() && m != "self" && m != "local" // "self"/"local" = máy server tổng
+    }
 }
 
 // ---------- accounts.json (schema khớp omni/auth.py) ----------
@@ -231,6 +238,65 @@ fn identity(cfg: &Cfg, token: &str) -> Option<Ident> {
     None
 }
 
+// ---------- phiên đăng nhập (Bearer hoặc cookie `monas_session`) ----------
+
+fn cookie_value(h: &HeaderMap, name: &str) -> String {
+    let raw = h.get(header::COOKIE).and_then(|v| v.to_str().ok()).unwrap_or("");
+    let prefix = format!("{name}=");
+    raw.split(';').map(str::trim)
+        .find_map(|p| p.strip_prefix(prefix.as_str()).map(|s| s.to_string()))
+        .unwrap_or_default()
+}
+
+/// Token phiên: Bearer header trước, cookie `monas_session` sau (cho tải trang HTML).
+fn session_token(h: &HeaderMap) -> String {
+    let t = token_from_headers(h);
+    if t.is_empty() { cookie_value(h, "monas_session") } else { t }
+}
+
+/// None = chưa đăng nhập. Local: tra accounts.json; chế độ master: hỏi `GET {master}/auth/me` (cache 60s).
+async fn valid_session(app: &App, h: &HeaderMap) -> Option<String> {
+    let tok = session_token(h);
+    if tok.is_empty() {
+        return None;
+    }
+    if !app.cfg.master_mode() {
+        return identity(&app.cfg, &tok).map(|_| tok);
+    }
+    if app.sess_cache.lock().unwrap().get(&tok).is_some_and(|t| t.elapsed().as_secs() < 60) {
+        return Some(tok);
+    }
+    let url = format!("{}/auth/me", app.cfg.master_url.trim_end_matches('/'));
+    let ok = app.http.get(url).header(header::AUTHORIZATION, format!("Bearer {tok}"))
+        .send().await.map(|r| r.status().is_success()).unwrap_or(false);
+    if ok {
+        app.sess_cache.lock().unwrap().insert(tok.clone(), Instant::now());
+        Some(tok)
+    } else {
+        None
+    }
+}
+
+fn want_secure(h: &HeaderMap) -> bool {
+    h.get("x-forwarded-proto").and_then(|v| v.to_str().ok()) == Some("https")
+}
+
+fn session_cookie(token: &str, secure: bool) -> String {
+    format!("monas_session={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000{}",
+            if secure { "; Secure" } else { "" })
+}
+
+/// JSON response + cookie phiên khi có access_token (login/register local lẫn proxy master).
+fn json_with_cookie(body: Value, token: Option<&str>, secure: bool) -> Response {
+    let mut r = Json(body).into_response();
+    if let Some(tok) = token {
+        if let Ok(v) = HeaderValue::from_str(&session_cookie(tok, secure)) {
+            r.headers_mut().insert(header::SET_COOKIE, v);
+        }
+    }
+    r
+}
+
 // ---------- chống dò mật khẩu / spam đăng ký ----------
 
 #[derive(Default)]
@@ -302,6 +368,7 @@ struct App {
     login_guard: Arc<Guard>,
     ip_guard: Arc<Guard>,
     reg_guard: Arc<Guard>,
+    sess_cache: Arc<Mutex<HashMap<String, Instant>>>,
 }
 
 type ApiResult = Result<Json<Value>, ApiErr>;
@@ -322,8 +389,8 @@ fn client_ip(headers: &HeaderMap, peer: Option<SocketAddr>) -> String {
 
 // ---------- handlers ----------
 
-async fn index() -> impl IntoResponse {
-    let mut r = Html(include_str!("../assets/index.html")).into_response();
+fn page(body: &'static str) -> Response {
+    let mut r = Html(body).into_response();
     let h = r.headers_mut();
     h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
     h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
@@ -335,6 +402,49 @@ async fn index() -> impl IntoResponse {
              img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
         ),
     );
+    r
+}
+
+fn login_page() -> Response {
+    page(include_str!("../assets/index.html"))
+}
+
+/// Trang bắt buộc đăng nhập: thiếu phiên → redirect /login.
+async fn gated_page(app: &App, h: &HeaderMap, body: &'static str) -> Response {
+    if valid_session(app, h).await.is_none() {
+        return Redirect::to("/login").into_response();
+    }
+    page(body)
+}
+
+async fn root(State(app): State<App>, h: HeaderMap) -> Response {
+    gated_page(&app, &h, include_str!("../assets/index.html")).await
+}
+
+async fn chat_page(State(app): State<App>, h: HeaderMap) -> Response {
+    gated_page(&app, &h, include_str!("../assets/chat.html")).await
+}
+
+async fn index() -> Response {
+    login_page()
+}
+
+async fn models_page(State(app): State<App>, h: HeaderMap) -> Response {
+    gated_page(&app, &h, include_str!("../assets/models.html")).await
+}
+
+async fn models_json(State(app): State<App>, h: HeaderMap) -> Response {
+    if valid_session(&app, &h).await.is_none() {
+        return ApiErr::unauthorized("chưa đăng nhập").into_response();
+    }
+    let mut r = (
+        [(header::CONTENT_TYPE, "application/json; charset=utf-8")],
+        include_str!("../assets/data.json"),
+    )
+        .into_response();
+    let h = r.headers_mut();
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=86400"));
+    h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     r
 }
 
@@ -361,12 +471,12 @@ async fn login(
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     Json(b): Json<LoginBody>,
-) -> ApiResult {
+) -> Response {
     let ip = client_ip(&headers, Some(peer));
     let who = format!("{}|{}", b.username, ip);
     let wait = app.login_guard.wait(&who, 5, 300).max(app.ip_guard.wait(&ip, 20, 60));
     if wait > 0 {
-        return Err(ApiErr::too_many(format!("quá nhiều lần thử sai — chờ {wait}s")));
+        return ApiErr::too_many(format!("quá nhiều lần thử sai — chờ {wait}s")).into_response();
     }
     let mut acc = read_accounts(&app.cfg.accounts());
     let user = b.username.trim();
@@ -381,16 +491,21 @@ async fn login(
     if !ok {
         app.login_guard.fail(&who);
         app.ip_guard.fail(&ip);
-        return Err(ApiErr::unauthorized("tên đăng nhập hoặc mật khẩu không đúng"));
+        return ApiErr::unauthorized("tên đăng nhập hoặc mật khẩu không đúng").into_response();
     }
     app.login_guard.ok(&who);
     let quota = acc.users.get(user).map(|u| u.quota_per_day).unwrap_or(0);
     let token = issue_token(&mut acc, user, app.cfg.token_ttl_days, "");
-    write_accounts(&app.cfg.accounts(), &acc).map_err(|e| ApiErr::bad(e.to_string()))?;
-    Ok(Json(json!({
-        "access_token": token, "token_type": "bearer", "expires_in": app.cfg.token_ttl_days * 86400,
-        "user": {"name": user, "quota_per_day": quota},
-    })))
+    if let Err(e) = write_accounts(&app.cfg.accounts(), &acc) {
+        return ApiErr::bad(e.to_string()).into_response();
+    }
+    json_with_cookie(
+        json!({
+            "access_token": token, "token_type": "bearer", "expires_in": app.cfg.token_ttl_days * 86400,
+            "user": {"name": user, "quota_per_day": quota},
+        }),
+        Some(&token), want_secure(&headers),
+    )
 }
 
 async fn register(
@@ -398,26 +513,26 @@ async fn register(
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     Json(b): Json<LoginBody>,
-) -> ApiResult {
+) -> Response {
     let ip = client_ip(&headers, Some(peer));
     let wait = app.reg_guard.wait(&ip, 5, 3600);
     if wait > 0 {
-        return Err(ApiErr::too_many(format!("quá nhiều đăng ký — chờ {wait}s")));
+        return ApiErr::too_many(format!("quá nhiều đăng ký — chờ {wait}s")).into_response();
     }
     let name = b.username.trim().to_string();
     if name.is_empty() || name.contains(char::is_whitespace) || name.contains('/') || name.contains(':') {
-        return Err(ApiErr::bad(format!("tên user không hợp lệ: {name:?}")));
+        return ApiErr::bad(format!("tên user không hợp lệ: {name:?}")).into_response();
     }
     if b.password.chars().count() < MIN_PASSWORD {
-        return Err(ApiErr::bad(format!("mật khẩu tối thiểu {MIN_PASSWORD} ký tự")));
+        return ApiErr::bad(format!("mật khẩu tối thiểu {MIN_PASSWORD} ký tự")).into_response();
     }
     if !app.cfg.register_code.is_empty() && b.code != app.cfg.register_code {
         app.reg_guard.fail(&ip);
-        return Err(ApiErr::new(StatusCode::FORBIDDEN, "mã mời không đúng", "invite_required"));
+        return ApiErr::new(StatusCode::FORBIDDEN, "mã mời không đúng", "invite_required").into_response();
     }
     let mut acc = read_accounts(&app.cfg.accounts());
     if acc.users.contains_key(&name) {
-        return Err(ApiErr::bad(format!("user {name:?} đã tồn tại — đổi mật khẩu bằng `mn user passwd`")));
+        return ApiErr::bad(format!("user {name:?} đã tồn tại — đổi mật khẩu bằng `mn user passwd`")).into_response();
     }
     acc.users.insert(
         name.clone(),
@@ -425,11 +540,16 @@ async fn register(
                created: now(), disabled: false, extra: Map::new() },
     );
     let token = issue_token(&mut acc, &name, app.cfg.token_ttl_days, "register");
-    write_accounts(&app.cfg.accounts(), &acc).map_err(|e| ApiErr::bad(e.to_string()))?;
-    Ok(Json(json!({
-        "access_token": token, "token_type": "bearer", "expires_in": app.cfg.token_ttl_days * 86400,
-        "user": {"name": name, "quota_per_day": app.cfg.register_quota},
-    })))
+    if let Err(e) = write_accounts(&app.cfg.accounts(), &acc) {
+        return ApiErr::bad(e.to_string()).into_response();
+    }
+    json_with_cookie(
+        json!({
+            "access_token": token, "token_type": "bearer", "expires_in": app.cfg.token_ttl_days * 86400,
+            "user": {"name": name, "quota_per_day": app.cfg.register_quota},
+        }),
+        Some(&token), want_secure(&headers),
+    )
 }
 
 async fn me(State(app): State<App>, headers: HeaderMap) -> ApiResult {
@@ -598,6 +718,9 @@ async fn proxy(
     headers: HeaderMap,
     body: Body,
 ) -> Response {
+    if valid_session(&app, &headers).await.is_none() {
+        return ApiErr::unauthorized("chưa đăng nhập").into_response();
+    }
     let path_q = uri.path_and_query().map(|p| p.as_str()).unwrap_or("/");
     let url = format!("{}{}", app.cfg.api_url.trim_end_matches('/'), path_q);
 
@@ -643,23 +766,86 @@ async fn proxy(
     out
 }
 
+// ---------- proxy /auth/* → server tổng (chỉ khi master_mode) ----------
+
+async fn auth_proxy(
+    State(app): State<App>,
+    method: Method,
+    uri: Uri,
+    h: HeaderMap,
+    body: Body,
+) -> Response {
+    let path_q = uri.path_and_query().map(|p| p.as_str()).unwrap_or("/");
+    let url = format!("{}{}", app.cfg.master_url.trim_end_matches('/'), path_q);
+    let tok = session_token(&h);
+    let bytes = match axum::body::to_bytes(body, 1 << 20).await {
+        Ok(b) => b,
+        Err(e) => return ApiErr::bad(format!("body lỗi: {e}")).into_response(),
+    };
+    let mut req = app.http.request(method.clone(), &url).header(header::CONTENT_TYPE, "application/json");
+    if !tok.is_empty() {
+        req = req.header(header::AUTHORIZATION, format!("Bearer {tok}"));
+    }
+    let resp = match req.body(bytes.clone()).send().await {
+        Ok(r) => r,
+        Err(e) => {
+            return ApiErr::new(StatusCode::BAD_GATEWAY, format!("không nối được server tổng: {e}"), "upstream")
+                .into_response()
+        }
+    };
+    let status = StatusCode::from_u16(resp.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
+    let out_bytes = match resp.bytes().await {
+        Ok(b) => b,
+        Err(e) => return ApiErr::new(StatusCode::BAD_GATEWAY, e.to_string(), "upstream").into_response(),
+    };
+    let mut out = Response::new(Body::from(out_bytes.clone()));
+    *out.status_mut() = status;
+    out.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
+    out.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    if status == StatusCode::OK && method == Method::POST {
+        let fresh = serde_json::from_slice::<Value>(&out_bytes).ok()
+            .and_then(|v| v.get("access_token").and_then(|t| t.as_str()).map(String::from));
+        let clear = path_q.starts_with("/auth/logout");
+        let cookie = if clear {
+            "monas_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0".to_string()
+        } else {
+            fresh.map(|t| session_cookie(&t, want_secure(&h))).unwrap_or_default()
+        };
+        if !cookie.is_empty() {
+            if let Ok(v) = HeaderValue::from_str(&cookie) {
+                out.headers_mut().insert(header::SET_COOKIE, v);
+            }
+        }
+    }
+    out
+}
+
 // ---------- app ----------
 
 fn app(state: App) -> Router {
-    Router::new()
-        .route("/", get(index))
+    let master = state.cfg.master_mode();
+    let mut r = Router::new()
+        .route("/", get(root))
         .route("/login", get(index))
+        .route("/chat", get(chat_page))
+        .route("/models", get(models_page))
+        .route("/models.json", get(models_json))
         .route("/healthz", get(health))
-        .route("/configz", get(configz))
-        .route("/auth/login", post(login))
-        .route("/auth/register", post(register))
-        .route("/auth/me", get(me))
-        .route("/auth/logout", post(logout))
-        .route("/auth/tokens", get(tokens_list).post(tokens_create))
-        .route("/auth/tokens/{id}", delete(tokens_revoke))
-        .route("/auth/usage", get(usage))
-        .route("/v1", any(proxy))
+        .route("/configz", get(configz));
+    r = if master {
+        r.route("/auth", any(auth_proxy)).route("/auth/{*rest}", any(auth_proxy))
+    } else {
+        r.route("/auth/login", post(login))
+            .route("/auth/register", post(register))
+            .route("/auth/me", get(me))
+            .route("/auth/logout", post(logout))
+            .route("/auth/tokens", get(tokens_list).post(tokens_create))
+            .route("/auth/tokens/{id}", delete(tokens_revoke))
+            .route("/auth/usage", get(usage))
+    };
+    r.route("/v1", any(proxy))
         .route("/v1/{*rest}", any(proxy))
+        .route("/tools/{*rest}", any(proxy))
         .with_state(state)
 }
 
@@ -696,6 +882,7 @@ async fn main() {
         login_guard: Arc::new(Guard::default()),
         ip_guard: Arc::new(Guard::default()),
         reg_guard: Arc::new(Guard::default()),
+        sess_cache: Arc::new(Mutex::new(HashMap::new())),
     };
     println!(
         "webd: {} — accounts {} | pricing {} | api {}",
@@ -727,6 +914,7 @@ mod tests {
             token_ttl_days: 30,
             markup: 1.25,
             api_url: "http://127.0.0.1:8090".into(),
+            master_url: String::new(),
         }
     }
 
@@ -762,6 +950,33 @@ mod tests {
         acc2.tokens.clear();
         write_accounts(&cfg.accounts(), &acc2).unwrap();
         assert!(identity(&cfg, &token).is_none());
+    }
+
+    #[test]
+    fn session_token_prefers_bearer_falls_back_to_cookie() {
+        let mut h = HeaderMap::new();
+        assert_eq!(session_token(&h), "");
+        h.insert(header::COOKIE, HeaderValue::from_static("a=1; monas_session=mn-abc; b=2"));
+        assert_eq!(session_token(&h), "mn-abc");
+        h.insert(header::AUTHORIZATION, HeaderValue::from_static("Bearer mn-xyz"));
+        assert_eq!(session_token(&h), "mn-xyz");
+    }
+
+    #[test]
+    fn master_mode_env_switch() {
+        unsafe { std::env::set_var("MONAS_MASTER_URL", "self") };
+        assert!(!Cfg::from_env().master_mode());
+        unsafe { std::env::set_var("MONAS_MASTER_URL", "https://monas.io.vn") };
+        assert!(Cfg::from_env().master_mode());
+        unsafe { std::env::remove_var("MONAS_MASTER_URL") };
+        assert!(Cfg::from_env().master_mode()); // mặc định trỏ server tổng
+    }
+
+    #[test]
+    fn session_cookie_shape() {
+        assert!(session_cookie("mn-1", false).starts_with("monas_session=mn-1; HttpOnly"));
+        assert!(!session_cookie("mn-1", false).contains("Secure"));
+        assert!(session_cookie("mn-1", true).contains("; Secure"));
     }
 
     #[test]

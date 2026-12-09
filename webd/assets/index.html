@@ -4,106 +4,247 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>monas — tài khoản</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Crect width=%2716%27 height=%2716%27 rx=%273%27 fill=%27%230f5132%27/%3E%3Cpath d=%27M4 11V5l4 4 4-4v6%27 stroke=%27white%27 fill=%27none%27 stroke-width=%271.4%27/%3E%3C/svg%3E">
+<title>monas · tài khoản</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%201024%201024%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%235aa9ff%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%232f6bff%22%2F%3E%3C%2FlinearGradient%3E%3CclipPath%20id%3D%22c%22%3E%3Crect%20width%3D%221024%22%20height%3D%221024%22%20rx%3D%22245%22%2F%3E%3C%2FclipPath%3E%3C%2Fdefs%3E%3Crect%20width%3D%221024%22%20height%3D%221024%22%20rx%3D%22245%22%20fill%3D%22url%28%23g%29%22%2F%3E%3Cg%20clip-path%3D%22url%28%23c%29%22%3E%3Cpath%20transform%3D%22translate%2872.149433%20104.703674%29%20scale%280.213185%29%20translate%28-696.599604%20-696.599604%29%22%20fill%3D%22%23ffffff%22%20d%3D%22M%20700%205230.40174269%20L%20700%20700%20L%201750%20700%20L%202743.5%202600%20L%203737%20700%20L%204787%20700%20L%204787%205230.40174269%20L%203737%205230.40174269%20L%203737%202350%20L%203150%203560%20L%202337%203560%20L%201750%202350%20L%201750%205230.40174269%20Z%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E">
 <style>
   :root {
-    --bg:#fbfbfa; --panel:#ffffff; --ink:#161616; --muted:#6f6f6b; --line:#dededa;
-    --accent:#0f5132; --accent-ink:#ffffff; --danger:#a4262c; --ok:#0f5132;
+    --bg:#f6f8fc; --panel:#ffffff; --ink:#131720; --muted:#667085; --line:#e3e8f0;
+    --soft:#eef2f8;
+    --accent:#2f6bff; --accent-2:#5aa9ff; --accent-ink:#ffffff;
+    --accent-glow:rgba(66,133,255,.16); --accent-soft:#e8f0ff;
+    --danger:#d13b43; --ok:#1a7f4b;
     --mono:ui-monospace,"Cascadia Mono",Consolas,"SF Mono",monospace;
     --sans:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg:#0e1013; --panel:#14171b; --ink:#e8e8e4; --muted:#9a9a93; --line:#2a2e34;
-      --accent:#7fd4a0; --accent-ink:#06210f; --danger:#ff8f8f; --ok:#7fd4a0;
+      --bg:#0a0e16; --panel:#121a26; --ink:#e9edf5; --muted:#8a94a6; --line:#222c3c;
+      --soft:#18212e;
+      --accent:#7db8ff; --accent-2:#4a90ff; --accent-ink:#04122b;
+      --accent-glow:rgba(125,184,255,.22); --accent-soft:#152438;
+      --danger:#ff8f8f; --ok:#7fd4a0;
     }
   }
   * { box-sizing:border-box; }
-  html,body { margin:0; }
+  html,body { margin:0; min-height:100%; }
   body {
     background:var(--bg); color:var(--ink);
     font:14px/1.55 var(--sans);
     -webkit-font-smoothing:antialiased;
+    overflow-x:hidden;
   }
+  /* aurora nền: 2 quầng sáng xanh trôi chậm */
+  body::before, body::after {
+    content:""; position:fixed; z-index:-1; border-radius:50%;
+    filter:blur(90px); opacity:.62; pointer-events:none;
+    animation:drift 22s ease-in-out infinite alternate;
+  }
+  body::before {
+    width:560px; height:560px; left:-160px; top:-200px;
+    background:radial-gradient(circle, var(--accent-2), transparent 68%);
+  }
+  body::after {
+    width:680px; height:680px; right:-220px; bottom:-260px;
+    background:radial-gradient(circle, var(--accent), transparent 68%);
+    animation-delay:-11s;
+  }
+  @keyframes drift {
+    from { transform:translate(0,0) scale(1); }
+    to   { transform:translate(48px,36px) scale(1.1); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    body::before, body::after { animation:none; }
+  }
+
   a { color:var(--accent); text-decoration:none; }
   a:hover { text-decoration:underline; }
-  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; border-radius:2px; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; border-radius:6px; }
   code, pre, .num, .tok { font-family:var(--mono); font-variant-numeric:tabular-nums; }
 
   .bar {
-    display:flex; align-items:baseline; justify-content:space-between; gap:16px;
-    padding:14px 24px; border-bottom:1px solid var(--line);
+    display:flex; align-items:center; justify-content:space-between; gap:16px;
+    padding:16px 26px;
   }
-  .brand { font-weight:600; letter-spacing:.01em; }
-  .brand small { color:var(--muted); font-weight:400; margin-left:8px; font-size:12px; }
-  .bar .who { color:var(--muted); font-size:12.5px; display:flex; gap:14px; align-items:baseline; }
+  .brand { display:flex; align-items:center; gap:10px; font-weight:650; letter-spacing:.01em; font-size:15px; }
+  .brand .logo {
+    width:26px; height:26px; border-radius:24.5%; overflow:hidden; flex:none;
+    background:linear-gradient(135deg, #5aa9ff, #2f6bff);
+    box-shadow:0 4px 12px -3px var(--accent-glow);
+  }
+  .brand small { color:var(--muted); font-weight:450; font-size:12px; }
+  .bar .who { color:var(--muted); font-size:12.5px; display:flex; gap:16px; align-items:center; }
   .bar .who b { color:var(--ink); font-weight:600; }
 
-  main { max-width:880px; margin:0 auto; padding:28px 24px 72px; }
-  h1 { font-size:19px; font-weight:600; margin:0 0 4px; letter-spacing:-.01em; }
-  .lede { color:var(--muted); margin:0 0 22px; max-width:60ch; }
-  h2 {
-    font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.09em;
-    color:var(--muted); margin:30px 0 10px; padding-top:18px; border-top:1px solid var(--line);
-  }
-  section:first-of-type h2 { border-top:0; padding-top:0; margin-top:22px; }
+  main { max-width:880px; margin:0 auto; padding:16px 24px 72px; }
 
-  form.stack { display:flex; flex-direction:column; gap:12px; max-width:360px; }
-  label { font-size:12.5px; color:var(--muted); display:flex; flex-direction:column; gap:5px; }
+  /* ---- thẻ kính ---- */
+  .card {
+    background:color-mix(in srgb, var(--panel) 92%, transparent);
+    backdrop-filter:blur(22px) saturate(1.4);
+    -webkit-backdrop-filter:blur(22px) saturate(1.4);
+    border:1px solid color-mix(in srgb, var(--line) 72%, transparent);
+    border-radius:20px;
+    box-shadow:0 1px 2px rgba(18,40,80,.05), 0 28px 70px -22px rgba(28,72,150,.35),
+               inset 0 1px 0 rgba(255,255,255,.65);
+  }
+  @media (prefers-color-scheme: dark) {
+    .card { box-shadow:0 1px 2px rgba(0,0,0,.4), 0 24px 60px -22px rgba(0,0,0,.6); }
+  }
+
+  /* ---- màn đăng nhập ---- */
+  #auth {
+    max-width:430px; margin:4vh auto 0; padding:38px 38px 32px;
+    animation:rise .5s cubic-bezier(.2,.7,.3,1) both;
+  }
+  @keyframes rise { from { opacity:0; transform:translateY(16px); } }
+  @media (prefers-reduced-motion: reduce) { #auth { animation:none; } }
+
+  .mark {
+    width:58px; height:58px; border-radius:24.5%; overflow:hidden; margin:0 auto 20px;
+    background:linear-gradient(135deg, #5aa9ff, #2f6bff);
+    box-shadow:0 14px 32px -8px rgba(47,107,255,.6), inset 0 1px 0 rgba(255,255,255,.4),
+               0 0 0 6px var(--accent-glow), 0 0 60px 18px var(--accent-glow);
+    display:flex; align-items:center; justify-content:center;
+    animation:floaty 7s ease-in-out infinite;
+  }
+  @keyframes floaty { 0%,100% { transform:translateY(0); } 50% { transform:translateY(-5px); } }
+  @media (prefers-reduced-motion: reduce) { .mark { animation:none; } }
+  .mark svg { display:block; }
+  .pill {
+    display:block; width:max-content; margin:0 auto 14px;
+    background:var(--accent-soft); color:var(--accent);
+    border:1px solid color-mix(in srgb, var(--accent) 26%, transparent);
+    border-radius:999px; padding:5px 14px;
+    font-size:12px; font-weight:650; letter-spacing:.01em;
+  }
+  #auth h1 {
+    font-size:27px; font-weight:700; margin:0 0 8px; text-align:center;
+    letter-spacing:-.024em;
+  }
+  @supports (-webkit-background-clip:text) {
+    #auth h1 {
+      background:linear-gradient(120deg, var(--accent), var(--accent-2));
+      -webkit-background-clip:text; background-clip:text; color:transparent;
+    }
+  }
+  #auth .lede {
+    color:var(--ink); opacity:.68; margin:0 auto 4px; max-width:40ch;
+    text-align:center; font-size:14.5px; line-height:1.6;
+  }
+
+  .tabs {
+    display:flex; gap:4px; margin:24px 0 22px; padding:4px;
+    background:var(--soft); border-radius:13px;
+  }
+  .tabs button {
+    flex:1; border:0; background:none; padding:9px 10px; border-radius:10px;
+    color:var(--muted); font-weight:600; font-size:13px;
+    transition:color .15s, background .15s, box-shadow .15s;
+  }
+  .tabs button[aria-selected="true"] {
+    background:var(--panel); color:var(--ink); font-weight:700;
+    box-shadow:0 1px 5px rgba(20,60,130,.16), 0 0 0 1px color-mix(in srgb, var(--accent) 26%, transparent);
+  }
+
+  form.stack { display:flex; flex-direction:column; gap:13px; }
+  label { font-size:12.5px; color:var(--muted); display:flex; flex-direction:column; gap:6px; font-weight:550; }
   input {
     font:inherit; color:var(--ink); background:var(--panel);
-    border:1px solid var(--line); border-radius:4px; padding:8px 10px; width:100%;
+    border:1px solid var(--line); border-radius:12px; padding:12px 13px; width:100%;
+    transition:border-color .15s, background .15s, box-shadow .15s;
   }
-  input::placeholder { color:var(--muted); opacity:.7; }
-  input:focus { border-color:var(--accent); outline:none; box-shadow:0 0 0 1px var(--accent); }
+  input::placeholder { color:var(--muted); opacity:.75; }
+  input:focus {
+    outline:none; background:var(--panel); border-color:var(--accent); border-width:2px;
+    padding:11px 12px;
+    box-shadow:0 0 0 4px var(--accent-glow);
+  }
   .hint { font-size:12px; color:var(--muted); }
   .row { display:flex; gap:8px; align-items:center; }
   .row input { flex:1; }
+  .pw { position:relative; display:flex; }
+  .pw input { padding-right:58px; }
+  .pw input:focus { padding-right:57px; }
+  .eye {
+    position:absolute; right:5px; top:50%; transform:translateY(-50%);
+    border:0; background:none; color:var(--muted); font-size:11.5px; font-weight:600;
+    padding:5px 9px; border-radius:8px;
+  }
+  .eye:hover { color:var(--accent); background:var(--accent-soft); border-color:transparent; }
 
   button {
-    font:inherit; font-size:13px; cursor:pointer; border-radius:4px; padding:7px 13px;
+    font:inherit; font-size:13px; cursor:pointer; border-radius:10px; padding:8px 13px;
     border:1px solid var(--line); background:var(--panel); color:var(--ink);
+    transition:transform .15s, box-shadow .15s, filter .15s, border-color .15s;
   }
-  button:hover { border-color:var(--ink); }
-  button.primary { background:var(--accent); border-color:var(--accent); color:var(--accent-ink); font-weight:600; }
-  button.primary:hover { filter:brightness(1.06); }
+  button:hover { border-color:var(--accent); }
+  button.primary {
+    border:0; font-weight:650; font-size:13.5px; padding:12px 16px; width:100%;
+    color:var(--accent-ink);
+    background:linear-gradient(135deg, var(--accent-2), var(--accent));
+    box-shadow:0 10px 22px -9px rgba(47,107,255,.65), inset 0 1px 0 rgba(255,255,255,.28);
+  }
+  button.primary:hover {
+    transform:translateY(-1px); filter:brightness(1.05);
+    box-shadow:0 14px 28px -9px rgba(47,107,255,.7), inset 0 1px 0 rgba(255,255,255,.28);
+  }
+  button.primary:active { transform:translateY(0); filter:brightness(.98); }
   button.quiet { border-color:transparent; color:var(--muted); padding:7px 8px; }
   button.quiet:hover { color:var(--ink); border-color:transparent; text-decoration:underline; }
   button.danger { border-color:transparent; color:var(--danger); padding:4px 6px; font-size:12.5px; }
   button.danger:hover { text-decoration:underline; border-color:transparent; }
   button:disabled { opacity:.5; cursor:default; }
 
-  .msg { font-size:13px; margin:12px 0 0; min-height:1.2em; }
+  .msg { font-size:13px; margin:0 auto 10px; min-height:1.2em; max-width:430px; }
   .msg.err { color:var(--danger); }
   .msg.ok { color:var(--ok); }
 
-  .tabs { display:flex; gap:18px; margin:0 0 18px; border-bottom:1px solid var(--line); }
-  .tabs button { border:0; background:none; padding:6px 0 8px; border-bottom:2px solid transparent; border-radius:0; color:var(--muted); }
-  .tabs button[aria-selected="true"] { color:var(--ink); border-bottom-color:var(--accent); font-weight:600; }
+  /* ---- console ---- */
+  #console { padding:30px 32px; }
+  #console h1 { font-size:20px; font-weight:650; margin:0 0 8px; letter-spacing:-.015em; }
+  .kv { display:flex; gap:10px; flex-wrap:wrap; color:var(--muted); font-size:12.5px; margin:0 0 4px; }
+  .kv span {
+    background:var(--accent-soft); border:1px solid color-mix(in srgb, var(--accent) 18%, transparent);
+    border-radius:999px; padding:5px 12px;
+  }
+  .kv b { color:var(--ink); font-weight:600; }
+
+  h2 {
+    font-size:11px; font-weight:650; text-transform:uppercase; letter-spacing:.09em;
+    color:var(--muted); margin:30px 0 12px; padding-top:20px; border-top:1px solid var(--line);
+  }
+  section:first-of-type h2 { border-top:0; padding-top:0; margin-top:26px; }
 
   table { width:100%; border-collapse:collapse; font-size:13px; }
-  th { text-align:left; font-weight:500; color:var(--muted); font-size:11.5px; text-transform:uppercase; letter-spacing:.07em; padding:6px 8px 6px 0; border-bottom:1px solid var(--line); }
-  td { padding:8px 8px 8px 0; border-bottom:1px solid var(--line); vertical-align:top; }
+  th {
+    text-align:left; font-weight:550; color:var(--muted); font-size:11.5px;
+    text-transform:uppercase; letter-spacing:.07em; padding:6px 8px 6px 0; border-bottom:1px solid var(--line);
+  }
+  td { padding:9px 8px 9px 0; border-bottom:1px solid var(--line); vertical-align:top; }
   td.num, th.num { text-align:right; padding-right:0; }
   tbody tr:last-child td { border-bottom:0; }
   .empty { color:var(--muted); padding:12px 0; font-size:13px; }
 
-  .secrect { margin-top:12px; border:1px solid var(--line); border-radius:4px; background:var(--panel); }
-  .secret-head { display:flex; justify-content:space-between; align-items:center; padding:7px 10px; border-bottom:1px solid var(--line); font-size:12px; color:var(--muted); }
-  .secret pre { margin:0; padding:10px; font-size:12.5px; overflow-x:auto; white-space:pre-wrap; word-break:break-all; }
-
-  .kv { display:flex; gap:22px; flex-wrap:wrap; color:var(--muted); font-size:12.5px; margin:6px 0 0; }
-  .kv b { color:var(--ink); font-weight:600; }
-  .foot { margin-top:44px; padding-top:14px; border-top:1px solid var(--line); color:var(--muted); font-size:12px; }
+  .secrect { margin-top:12px; border:1px solid var(--line); border-radius:12px; background:var(--panel); overflow:hidden; }
+  .secret-head {
+    display:flex; justify-content:space-between; align-items:center;
+    padding:8px 12px; border-bottom:1px solid var(--line); font-size:12px; color:var(--muted);
+  }
+  .secret pre { margin:0; padding:12px; font-size:12.5px; overflow-x:auto; white-space:pre-wrap; word-break:break-all; }
+  .foot { margin-top:44px; text-align:center; color:var(--muted); font-size:12px; }
   .hide { display:none !important; }
 </style>
 </head>
 <body>
 
 <header class="bar">
-  <div class="brand">monas<small>tài khoản</small></div>
+  <div class="brand">
+    <div class="logo"><svg viewBox="0 0 1024 1024" width="100%" height="100%" aria-hidden="true"><path transform="translate(72.149433 104.703674) scale(0.213185) translate(-696.599604 -696.599604)" fill="#ffffff" d="M 700 5230.40174269 L 700 700 L 1750 700 L 2743.5 2600 L 3737 700 L 4787 700 L 4787 5230.40174269 L 3737 5230.40174269 L 3737 2350 L 3150 3560 L 2337 3560 L 1750 2350 L 1750 5230.40174269 Z"/></svg></div>
+    <div>monas <small>tài khoản</small></div>
+  </div>
   <div class="who">
+    <a href="/chat">Chat</a>
+    <a href="/models">Kho model</a>
     <span id="who-line"></span>
     <a href="#" id="logout-link" class="hide">Đăng xuất</a>
   </div>
@@ -113,36 +254,38 @@
   <div id="msg" class="msg" role="status" aria-live="polite"></div>
 
   <!-- đăng nhập / đăng ký -->
-  <div id="auth">
-    <h1>Đăng nhập</h1>
-    <p class="lede">Model local dùng tự do, không cần tài khoản. Model cloud cần đăng nhập — hạn mức tính riêng theo ngày.</p>
+  <div id="auth" class="card">
+    <div class="mark"><svg viewBox="0 0 1024 1024" width="100%" height="100%" aria-hidden="true"><path transform="translate(72.149433 104.703674) scale(0.213185) translate(-696.599604 -696.599604)" fill="#ffffff" d="M 700 5230.40174269 L 700 700 L 1750 700 L 2743.5 2600 L 3737 700 L 4787 700 L 4787 5230.40174269 L 3737 5230.40174269 L 3737 2350 L 3150 3560 L 2337 3560 L 1750 2350 L 1750 5230.40174269 Z"/></svg></div>
+    <span class="pill">✦ Miễn phí · dữ liệu không rời khỏi máy</span>
+    <h1>Chào mừng trở lại</h1>
+    <p class="lede">Model chạy ngay trên máy bạn dùng thoải mái, không cần tài khoản. Đăng nhập để dùng thêm model mạnh từ đám mây, mỗi ngày có hạn mức riêng.</p>
 
     <div class="tabs" role="tablist">
       <button id="tab-login" role="tab" aria-selected="true" onclick="view('login')">Đăng nhập</button>
-      <button id="tab-reg" role="tab" aria-selected="false" onclick="view('reg')">Đăng ký</button>
+      <button id="tab-reg" role="tab" aria-selected="false" onclick="view('reg')">Tạo tài khoản</button>
     </div>
 
     <form id="form-login" class="stack" onsubmit="doLogin(event)">
-      <label>Tên đăng nhập<input id="l-user" autocomplete="username" required></label>
-      <label>Mật khẩu<input id="l-pass" type="password" autocomplete="current-password" required></label>
-      <div><button class="primary" type="submit">Đăng nhập</button></div>
+      <label>Tên đăng nhập<input id="l-user" autocomplete="username" placeholder="tenban" required></label>
+      <label>Mật khẩu<span class="pw"><input id="l-pass" type="password" autocomplete="current-password" placeholder="********" required><button type="button" class="eye" onclick="togglePw('l-pass', this)" aria-label="Hiện mật khẩu">hiện</button></span></label>
+      <button class="primary" type="submit">Đăng nhập →</button>
+      <p class="hint" style="margin:2px 0 0">Quên mật khẩu? Liên hệ quản trị viên để đặt lại.</p>
     </form>
 
     <form id="form-reg" class="stack hide" onsubmit="doRegister(event)">
-      <label>Tên đăng nhập<input id="r-user" autocomplete="username" pattern="[^\s]+" required></label>
-      <label>Mật khẩu (tối thiểu 8 ký tự)<input id="r-pass" type="password" autocomplete="new-password" minlength="8" required></label>
-      <label id="wrap-code" class="hide">Mã mời<input id="r-code" autocomplete="off"></label>
-      <div><button class="primary" type="submit">Tạo tài khoản</button></div>
+      <label>Tên đăng nhập<input id="r-user" autocomplete="username" pattern="[^\\s]+" placeholder="tenban" required></label>
+      <label>Mật khẩu (tối thiểu 8 ký tự)<span class="pw"><input id="r-pass" type="password" autocomplete="new-password" minlength="8" placeholder="********" required><button type="button" class="eye" onclick="togglePw('r-pass', this)" aria-label="Hiện mật khẩu">hiện</button></span></label>
+      <label id="wrap-code" class="hide">Mã mời<input id="r-code" autocomplete="off" placeholder="nếu có"></label>
+      <button class="primary" type="submit">Tạo tài khoản →</button>
     </form>
   </div>
 
   <!-- console -->
-  <div id="console" class="hide">
+  <div id="console" class="card hide">
     <h1>Tài khoản <span id="name"></span></h1>
     <div class="kv">
-      <span>Cloud: <b id="quota"></b> request/ngày</span>
-      <span>Local: <b>không giới hạn, không cần token</b></span>
-      <span>API: <b class="tok" id="api-base"></b></span>
+      <span>Đám mây: <b id="quota"></b> lượt/ngày</span>
+      <span>Trên máy: <b>không giới hạn</b></span>
     </div>
 
     <section>
@@ -156,22 +299,22 @@
         <thead><tr><th>Nhãn</th><th>ID</th><th>Tạo</th><th>Hết hạn</th><th></th></tr></thead>
         <tbody id="tokens"></tbody>
       </table>
-      <p class="hint">Token chỉ hiện một lần lúc tạo. Gửi kèm: <code>Authorization: Bearer mn-…</code></p>
+      <p class="hint">Token chỉ hiện một lần lúc tạo, hãy lưu lại. Dán vào ứng dụng monas, hoặc gửi trong phần xác thực của mỗi lệnh gọi API (Authorization: Bearer …).</p>
     </section>
 
     <section>
-      <h2>Dùng cloud 7 ngày <button class="quiet" onclick="loadUsage()">Tải lại</button></h2>
+      <h2>Dùng đám mây 7 ngày qua <button class="quiet" onclick="loadUsage()">Tải lại</button></h2>
       <table>
-        <thead><tr><th>Ngày</th><th>Model</th><th class="num">Req</th><th class="num">Vào</th><th class="num">Ra</th><th class="num">USD</th></tr></thead>
+        <thead><tr><th>Ngày</th><th>Model</th><th class="num">Lượt</th><th class="num">Token vào</th><th class="num">Token ra</th><th class="num">Chi phí</th></tr></thead>
         <tbody id="usage"></tbody>
         <tfoot id="usage-total"></tfoot>
       </table>
-      <p class="hint">USD là giá bán theo bảng giá của server. Model local không tính tiền.</p>
+      <p class="hint">Chi phí tính theo bảng giá công bố. Model chạy trên máy không mất phí.</p>
     </section>
   </div>
 
   <div class="foot">
-    <span>monas · local-first AI stack</span>
+    <span>monas</span>
   </div>
 </main>
 
@@ -192,7 +335,7 @@ async function api(path, opts = {}) {
   if (token) opts.headers["Authorization"] = "Bearer " + token;
   if (opts.body && !opts.headers["Content-Type"]) opts.headers["Content-Type"] = "application/json";
   const r = await fetch(path, opts);
-  if (r.status === 401) { signOut(false); throw new Error("phiên hết hạn — đăng nhập lại"); }
+  if (r.status === 401) { signOut(false); throw new Error("phiên hết hạn, đăng nhập lại"); }
   return r;
 }
 
@@ -258,7 +401,6 @@ async function resume() {
 }
 
 async function loadConfig() {
-  $("api-base").textContent = location.origin + "/v1";  // một origin: webd proxy /v1 → API
   try {
     const j = await (await fetch("/configz")).json();
     if (!j.register_open) $("wrap-code").classList.remove("hide");
@@ -276,7 +418,7 @@ async function doLogin(e) {
   const j = await r.json();
   $("l-pass").value = "";
   setSession(j);
-  say("", "");
+  location.href = "/chat";
 }
 
 async function doRegister(e) {
@@ -292,7 +434,7 @@ async function doRegister(e) {
   const j = await r.json();
   $("r-pass").value = "";
   setSession(j);
-  say("", "");
+  location.href = "/chat";
 }
 
 async function doLogout(e) {
@@ -303,7 +445,7 @@ async function doLogout(e) {
 
 function revealToken(t) {
   $("new-token").innerHTML =
-    '<div class="secrect"><div class="secret-head"><span>token mới — copy ngay, không xem lại được</span>' +
+    '<div class="secrect"><div class="secret-head"><span>token mới: copy ngay, không xem lại được</span>' +
     '<button class="quiet" type="button" onclick="copyToken(this)">Copy</button></div>' +
     "<pre>" + esc(t) + "</pre></div>";
 }
@@ -321,7 +463,7 @@ async function loadTokens() {
   const tb = $("tokens");
   if (!list.length) { tb.innerHTML = '<tr><td colspan="5" class="empty">chưa có token</td></tr>'; return; }
   tb.innerHTML = list.map((t) =>
-    "<tr><td>" + (esc(t.label) || '<span class="empty" style="padding:0">—</span>') + "</td>" +
+    "<tr><td>" + (esc(t.label) || '<span class="empty" style="padding:0">·</span>') + "</td>" +
     '<td class="tok">' + esc(t.id) + "</td>" +
     "<td>" + fmtDate(t.created) + "</td><td>" + fmtDate(t.expires) + "</td>" +
     '<td class="num"><button class="danger" type="button" onclick="revokeToken(\'' + esc(t.id) + "')\">Thu hồi</button></td></tr>"
@@ -368,10 +510,16 @@ async function loadUsage() {
     '<td class="num"><b>' + total.toFixed(4) + "</b></td></tr>";
 }
 
-function fmtDate(ts) { return ts ? new Date(ts * 1000).toLocaleDateString("vi-VN") : "—"; }
+function fmtDate(ts) { return ts ? new Date(ts * 1000).toLocaleDateString("vi-VN") : "·"; }
+function togglePw(id, btn) {
+  const i = $(id);
+  const show = i.type === "password";
+  i.type = show ? "text" : "password";
+  btn.textContent = show ? "ẩn" : "hiện";
+}
 function esc(s) {
-  return String(s == null ? "" : s).replace(/[&<>"']/g,
-    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  return String(s == null ? "" : s).replace(/[&<>"]/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 }
 
 $("logout-link").addEventListener("click", doLogout);

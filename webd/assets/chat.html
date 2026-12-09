@@ -1,0 +1,582 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>monas · chat</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%201024%201024%27%3E%3Cdefs%3E%3ClinearGradient%20id%3D%27g%27%20x1%3D%270%27%20y1%3D%270%27%20x2%3D%271%27%20y2%3D%271%27%3E%3Cstop%20offset%3D%270%27%20stop-color%3D%27%235aa9ff%27%2F%3E%3Cstop%20offset%3D%271%27%20stop-color%3D%27%232f6bff%27%2F%3E%3C%2FlinearGradient%3E%3CclipPath%20id%3D%27c%27%3E%3Crect%20width%3D%271024%27%20height%3D%271024%27%20rx%3D%27245%27%2F%3E%3C%2FclipPath%3E%3C%2Fdefs%3E%3Crect%20width%3D%271024%27%20height%3D%271024%27%20rx%3D%27245%27%20fill%3D%27url(%23g)%27%2F%3E%3Cg%20clip-path%3D%27url(%23c)%27%3E%3Cpath%20transform%3D%27translate(72.149433%20104.703674)%20scale(0.213185)%20translate(-696.599604%20-696.599604)%27%20fill%3D%27%23ffffff%27%20d%3D%27M%20700%205230.40174269%20L%20700%20700%20L%201750%20700%20L%202743.5%202600%20L%203737%20700%20L%204787%20700%20L%204787%205230.40174269%20L%203737%205230.40174269%20L%203737%202350%20L%203150%203560%20L%202337%203560%20L%201750%202350%20L%201750%205230.40174269%20Z%27%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E">
+<style>
+  :root {
+    --bg:#f6f8fc; --panel:#ffffff; --ink:#131720; --muted:#667085; --line:#e3e8f0;
+    --soft:#eef2f8; --accent:#2f6bff; --accent-2:#5aa9ff; --accent-ink:#ffffff;
+    --accent-glow:rgba(66,133,255,.16); --accent-soft:#e8f0ff;
+    --mono:ui-monospace,"Cascadia Mono",Consolas,"SF Mono",monospace;
+    --sans:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg:#0a0e16; --panel:#121a26; --ink:#e9edf5; --muted:#8a94a6; --line:#222c3c;
+      --soft:#18212e; --accent:#7db8ff; --accent-2:#4a90ff; --accent-ink:#04122b;
+      --accent-glow:rgba(125,184,255,.22); --accent-soft:#152438;
+    }
+  }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; }
+  body { background:var(--bg); color:var(--ink); font:14px/1.55 var(--sans); -webkit-font-smoothing:antialiased; }
+  a { color:var(--accent); text-decoration:none; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; border-radius:6px; }
+  code, pre { font-family:var(--mono); }
+
+  .bar {
+    display:flex; align-items:center; justify-content:space-between; gap:14px;
+    padding:10px 18px; border-bottom:1px solid var(--line);
+  }
+  .brand { display:flex; align-items:center; gap:10px; font-weight:650; font-size:15px; }
+  .brand .logo {
+    width:26px; height:26px; border-radius:24.5%; overflow:hidden; flex:none;
+    background:linear-gradient(135deg, #5aa9ff, #2f6bff);
+  }
+  .brand small { color:var(--muted); font-weight:450; font-size:12px; }
+  .bar nav { display:flex; gap:16px; font-size:13px; align-items:center; }
+  .quota { color:var(--muted); font-size:12px; }
+
+  .wrap { display:flex; height:calc(100vh - 49px); }
+  aside {
+    width:264px; flex:none; border-right:1px solid var(--line);
+    display:flex; flex-direction:column; padding:12px; gap:10px;
+    background:color-mix(in srgb, var(--panel) 55%, transparent);
+  }
+  button {
+    font:inherit; font-size:13px; cursor:pointer; border-radius:10px; padding:8px 13px;
+    border:1px solid var(--line); background:var(--panel); color:var(--ink);
+    transition:border-color .15s, background .15s;
+  }
+  button:hover { border-color:var(--accent); }
+  button.primary {
+    border:0; font-weight:650; color:var(--accent-ink);
+    background:linear-gradient(135deg, var(--accent-2), var(--accent));
+    box-shadow:0 8px 18px -8px rgba(47,107,255,.6);
+  }
+  input, textarea, select {
+    font:inherit; color:var(--ink); background:var(--panel);
+    border:1px solid var(--line); border-radius:10px; padding:9px 11px; width:100%;
+  }
+  input:focus, textarea:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-glow); }
+  #chat-list { flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:2px; }
+  .chat-item {
+    padding:8px 10px; border-radius:9px; cursor:pointer; font-size:13px;
+    display:flex; justify-content:space-between; gap:8px; align-items:center;
+  }
+  .chat-item:hover { background:var(--soft); }
+  .chat-item.active { background:var(--accent-soft); color:var(--accent); font-weight:600; }
+  .chat-item .t { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .chat-item .x { visibility:hidden; color:var(--muted); border:0; background:none; padding:2px 6px; }
+  .chat-item:hover .x { visibility:visible; }
+
+  main { flex:1; display:flex; flex-direction:column; min-width:0; }
+  .top {
+    display:flex; align-items:center; gap:10px; padding:10px 18px;
+    border-bottom:1px solid var(--line); position:relative;
+  }
+  #menu { display:none; }
+  .picker { position:relative; }
+  #model-btn { font-weight:600; max-width:280px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #model-menu {
+    position:absolute; top:44px; left:0; z-index:30; width:360px; max-height:60vh; overflow-y:auto;
+    background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:8px;
+    box-shadow:0 18px 50px -18px rgba(20,60,130,.35);
+  }
+  #model-menu .grp { font-size:10.5px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); padding:8px 8px 3px; }
+  #model-menu .m {
+    padding:7px 9px; border-radius:8px; cursor:pointer; font-size:13px;
+    display:flex; justify-content:space-between; gap:8px;
+  }
+  #model-menu .m:hover, #model-menu .m.sel { background:var(--accent-soft); color:var(--accent); }
+  #model-menu .m small { color:var(--muted); }
+  .tools { display:flex; gap:12px; margin-left:auto; font-size:12.5px; color:var(--muted); }
+  .tools label { display:flex; gap:5px; align-items:center; cursor:pointer; white-space:nowrap; }
+  .tools input { width:auto; padding:0; }
+
+  #msgs { flex:1; overflow-y:auto; padding:22px 0 12px; }
+  .col { max-width:780px; margin:0 auto; padding:0 22px; display:flex; flex-direction:column; gap:18px; }
+  .m-row { display:flex; gap:12px; }
+  .m-row.me { flex-direction:row-reverse; }
+  .ava {
+    width:30px; height:30px; border-radius:24.5%; flex:none; margin-top:2px;
+    background:linear-gradient(135deg, #5aa9ff, #2f6bff); overflow:hidden;
+  }
+  .m-row.me .ava { background:var(--soft); }
+  .bubble { max-width:min(640px, 86%); min-width:0; }
+  .m-row.me .bubble {
+    background:var(--accent-soft); border:1px solid color-mix(in srgb, var(--accent) 20%, transparent);
+    border-radius:14px 14px 4px 14px; padding:10px 14px;
+  }
+  .who2 { font-size:11.5px; color:var(--muted); margin-bottom:3px; }
+  .content { overflow-wrap:break-word; }
+  .content p { margin:0 0 8px; } .content p:last-child { margin:0; }
+  .content pre { background:var(--soft); border:1px solid var(--line); border-radius:10px; padding:12px; overflow-x:auto; position:relative; }
+  .content code { font-size:12.5px; }
+  .content :not(pre) > code { background:var(--soft); border-radius:5px; padding:1px 5px; }
+  .content ul, .content ol { margin:4px 0 8px; padding-left:22px; }
+  .content table { border-collapse:collapse; margin:6px 0; font-size:13px; }
+  .content th, .content td { border:1px solid var(--line); padding:5px 9px; }
+  .content a { text-decoration:underline; }
+  .copy-code { position:absolute; top:6px; right:6px; font-size:11px; padding:3px 8px; }
+  details.think { margin:0 0 8px; border:1px solid var(--line); border-radius:10px; background:var(--soft); }
+  details.think summary { cursor:pointer; padding:6px 11px; font-size:12px; color:var(--muted); }
+  details.think .body { padding:0 12px 10px; font-size:12.5px; color:var(--muted); white-space:pre-wrap; }
+  .tool-card { border:1px solid var(--line); border-radius:10px; margin:6px 0; font-size:12px; overflow:hidden; }
+  .tool-card summary { cursor:pointer; padding:7px 11px; color:var(--muted); background:var(--soft); }
+  .tool-card pre { margin:0; padding:10px 12px; white-space:pre-wrap; word-break:break-word; max-height:260px; overflow:auto; }
+  .meta2 { font-size:11px; color:var(--muted); margin-top:5px; display:flex; gap:12px; }
+  .meta2 .regen { cursor:pointer; text-decoration:underline; }
+  .imgs { display:flex; gap:6px; margin-bottom:6px; flex-wrap:wrap; }
+  .imgs img { max-height:140px; border-radius:10px; border:1px solid var(--line); }
+
+  #composer { padding:12px 22px 18px; }
+  .cbox { max-width:780px; margin:0 auto; border:1px solid var(--line); border-radius:16px; background:var(--panel); padding:10px 12px; box-shadow:0 10px 30px -18px rgba(20,60,130,.3); }
+  #input { border:0; background:none; resize:none; padding:4px 2px; max-height:200px; box-shadow:none !important; }
+  .cbtns { display:flex; gap:8px; align-items:center; padding-top:6px; }
+  .cbtns .primary { margin-left:auto; padding:8px 20px; border-radius:999px; }
+  #img-preview { display:flex; gap:8px; padding:0 0 8px; }
+  #img-preview img { height:56px; border-radius:8px; border:1px solid var(--line); }
+  .empty2 { text-align:center; color:var(--muted); margin-top:12vh; }
+  .empty2 h2 { font-size:22px; color:var(--ink); margin:0 0 8px; letter-spacing:-.02em; }
+  .hide { display:none !important; }
+
+  @media (max-width:760px) {
+    aside { position:fixed; inset:49px auto 0 0; z-index:40; background:var(--bg); transform:translateX(-100%); transition:transform .2s; }
+    aside.open { transform:none; }
+    #menu { display:inline-block; }
+    .tools { display:none; }
+  }
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <div class="brand">
+    <div class="logo"></div>
+    <div>monas <small>chat</small></div>
+  </div>
+  <nav>
+    <span class="quota" id="quota"></span>
+    <a href="/models">Kho model</a>
+    <a href="/login">Tài khoản</a>
+  </nav>
+</header>
+
+<div class="wrap">
+  <aside id="side">
+    <button class="primary" id="new-chat">+ Cuộc trò chuyện mới</button>
+    <input id="chat-search" placeholder="Tìm cuộc trò chuyện…">
+    <div id="chat-list"></div>
+  </aside>
+
+  <main>
+    <div class="top">
+      <button id="menu" title="Danh sách hội thoại">☰</button>
+      <div class="picker">
+        <button id="model-btn">Chọn model</button>
+        <div id="model-menu" class="hide">
+          <input id="model-q" placeholder="Tìm model (tên, repo…)…">
+          <div id="model-list"></div>
+        </div>
+      </div>
+      <div class="tools">
+        <label><input type="checkbox" id="tool-web"> Tìm web</label>
+        <label><input type="checkbox" id="tool-rag"> Hỏi tài liệu</label>
+      </div>
+    </div>
+
+    <div id="msgs"><div class="col" id="col"></div></div>
+
+    <div id="composer">
+      <div class="cbox">
+        <div id="img-preview"></div>
+        <textarea id="input" rows="1" placeholder="Nhắn gì đó… (Enter gửi, Shift+Enter xuống dòng)"></textarea>
+        <div class="cbtns">
+          <button id="attach" title="Đính kèm ảnh">Ảnh</button>
+          <input type="file" id="file" accept="image/*" hidden>
+          <button id="stop" class="hide">Dừng</button>
+          <button id="send" class="primary">Gửi</button>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const token = localStorage.getItem("monas_token") || "";
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g,
+  (c) => ({ "&": "&" + "amp;", "<": "&" + "lt;", ">": "&" + "gt;", '"': "&" + "quot;" }[c]));
+
+// ---------- markdown tối thiểu ----------
+function md(src) {
+  const parts = String(src || "").split(/```/);
+  let out = "";
+  parts.forEach((seg, i) => {
+    if (i % 2) {
+      const nl = seg.indexOf("\n");
+      const lang = (nl > 0 ? seg.slice(0, nl) : "").trim();
+      const code = nl > 0 ? seg.slice(nl + 1) : seg;
+      out += '<pre><button class="copy-code" onclick="copyCode(this)">Sao chép</button><code data-lang="' +
+        esc(lang) + '">' + esc(code.replace(/\n$/, "")) + "</code></pre>";
+    } else {
+      let t = esc(seg);
+      t = t.replace(/`([^`\n]+)`/g, "<code>$1</code>")
+           .replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>")
+           .replace(/(^|[\s(])\*([^*\n]+)\*/g, "$1<i>$2</i>")
+           .replace(/\[([^\]\n]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+      t = t.split(/\n{2,}/).map((blk) => {
+        const lines = blk.split("\n");
+        if (lines.every((l) => /^\s*[-*] /.test(l))) {
+          return "<ul>" + lines.map((l) => "<li>" + l.replace(/^\s*[-*] /, "") + "</li>").join("") + "</ul>";
+        }
+        if (lines.every((l) => /^\s*\d+\. /.test(l))) {
+          return "<ol>" + lines.map((l) => "<li>" + l.replace(/^\s*\d+\. /, "") + "</li>").join("") + "</ol>";
+        }
+        return "<p>" + lines.join("<br>") + "</p>";
+      }).join("");
+      out += t;
+    }
+  });
+  return out;
+}
+async function copyCode(btn) {
+  try { await navigator.clipboard.writeText(btn.parentElement.querySelector("code").textContent); btn.textContent = "Đã copy"; } catch {}
+  setTimeout(() => (btn.textContent = "Sao chép"), 1200);
+}
+
+// ---------- hội thoại (localStorage) ----------
+const KEY = "monas_chats_v1";
+let chats = [];
+let curId = null;
+let streaming = null;
+let attachImgs = [];
+
+function loadChats() {
+  try { chats = JSON.parse(localStorage.getItem(KEY) || "[]"); } catch { chats = []; }
+  if (!chats.length) newChat();
+  if (!chats.some((c) => c.id === curId)) curId = chats[0].id;
+}
+function saveChats() { localStorage.setItem(KEY, JSON.stringify(chats)); }
+function cur() { return chats.find((c) => c.id === curId); }
+function newChat() {
+  const c = { id: "c" + Date.now(), title: "Cuộc trò chuyện mới", model: localStorage.getItem("monas_model") || "", msgs: [], ts: Date.now() };
+  chats.unshift(c); curId = c.id; saveChats(); renderAll();
+}
+function renderChats() {
+  const q = ($("chat-search").value || "").toLowerCase();
+  $("chat-list").innerHTML = chats
+    .filter((c) => !q || (c.title + " " + c.msgs.map((m) => (m.content || "")).join(" ")).toLowerCase().includes(q))
+    .map((c) => '<div class="chat-item ' + (c.id === curId ? "active" : "") + '" data-id="' + c.id + '">' +
+      '<span class="t">' + esc(c.title) + '</span><button class="x" data-del="' + c.id + '" title="Xóa">×</button></div>').join("");
+}
+function renderAll() { renderChats(); renderMsgs(); renderModelBtn(); }
+
+function renderMsgs() {
+  const c = cur();
+  const col = $("col");
+  if (!c.msgs.length) {
+    col.innerHTML = '<div class="empty2"><h2>Bắt đầu trò chuyện</h2><p>Chọn model ở trên, gõ câu hỏi. ' +
+      'Model chạy trên máy miễn phí, model đám mây tính theo lượt.</p></div>';
+    return;
+  }
+  col.innerHTML = c.msgs.map((m, idx) => {
+    const me = m.role === "user";
+    let inner = "";
+    if (m.imgs && m.imgs.length) inner += '<div class="imgs">' + m.imgs.map((u) => '<img src="' + u + '" alt="">').join("") + "</div>";
+    if (m.reasoning) inner += '<details class="think"><summary>Đang suy nghĩ</summary><div class="body">' + esc(m.reasoning) + "</div></details>";
+    if (m.tool_calls) inner += m.tool_calls.map((t) =>
+      '<details class="tool-card"><summary>Gọi tool · ' + esc(t.function && t.function.name || "tool") + '</summary><pre>' +
+      esc(t.function && t.function.arguments || "") + "</pre></details>").join("");
+    if (m.tool_results && m.tool_results.length) inner += m.tool_results.map((t) =>
+      '<details class="tool-card"><summary>Kết quả · ' + esc(t.name || "tool") + '</summary><pre>' + esc(t.content || "") + "</pre></details>").join("");
+    if (m.content) inner += '<div class="content">' + md(m.content) + "</div>";
+    if (!inner) inner = '<div class="content"><p style="color:var(--muted)">…</p></div>';
+    const meta = (!me && (m.usage || m.model)) ?
+      '<div class="meta2">' + (m.model ? "<span>" + esc(m.model) + "</span>" : "") +
+      (m.usage ? "<span>" + (m.usage.prompt_tokens || 0) + " vào · " + (m.usage.completion_tokens || 0) + " ra</span>" : "") +
+      '<span class="regen" data-regen="' + idx + '">Tạo lại</span></div>' : "";
+    return '<div class="m-row ' + (me ? "me" : "") + '"><div class="ava"></div><div class="bubble">' +
+      '<div class="who2">' + (me ? "Bạn" : "monas") + "</div>" + inner + meta + "</div></div>";
+  }).join("");
+  $("msgs").scrollTop = $("msgs").scrollHeight;
+}
+
+// ---------- model picker ----------
+let models = [];
+function renderModelBtn() {
+  const c = cur();
+  $("model-btn").textContent = c.model || "Chọn model";
+}
+function modelRow(m) {
+  const sel = cur().model === m.id ? "sel" : "";
+  return '<div class="m ' + sel + '" data-model="' + esc(m.id) + '" data-kind="' + m.kind + '"><span>' + esc(m.id) +
+    "</span><small>" + (m.kind === "catalog" ? "chưa tải" : m.kind === "cloud" ? "đám mây" : "trên máy") + "</small></div>";
+}
+function renderModels() {
+  const q = ($("model-q").value || "").toLowerCase();
+  const hit = (m) => !q || (m.id + " " + (m.desc || "") + " " + (m.author || "")).toLowerCase().includes(q);
+  const groups = [
+    ["Đang chạy được", models.filter((m) => m.kind !== "catalog" && hit(m))],
+    ["Kho model (chưa tải, tìm repo)", models.filter((m) => m.kind === "catalog" && hit(m))],
+  ];
+  $("model-list").innerHTML = groups.map(([g, list]) =>
+    list.length ? '<div class="grp">' + g + "</div>" + list.slice(0, 40).map(modelRow).join("") : "").join("");
+}
+async function loadModels() {
+  const [local, cat] = await Promise.allSettled([
+    fetch("/v1/models", { headers: { Authorization: "Bearer " + token } }).then((r) => r.json()),
+    fetch("/models.json").then((r) => r.json()),
+  ]);
+  const run = [];
+  if (local.status === "fulfilled" && local.value.data) {
+    local.value.data.forEach((m) => run.push({ id: m.id, kind: m.owned_by === "cloud" ? "cloud" : "local", desc: m.owned_by }));
+  }
+  const CLOUD = ["Monas-flash", "Monas-pro", "MoseFlash", "Monas-vision"];
+  CLOUD.forEach((id) => { if (!run.some((m) => m.id === id)) run.push({ id, kind: "cloud", desc: "đám mây" }); });
+  const cat1 = cat.status === "fulfilled" && cat.value.models ? cat.value.models.map((m) => ({
+    id: m.id, kind: "catalog", desc: m.desc, author: m.author })) : [];
+  models = [...run, ...cat1];
+  renderModels();
+}
+
+// ---------- gửi ----------
+function apiMessages(c) {
+  return c.msgs.filter((m) => m.role === "user" || m.role === "assistant" || m.role === "tool").map((m) => {
+    if (m.role === "user") {
+      const parts = [{ type: "text", text: m.content || "" }];
+      (m.imgs || []).forEach((u) => parts.push({ type: "image_url", image_url: { url: u } }));
+      return { role: "user", content: (m.imgs && m.imgs.length) ? parts : m.content };
+    }
+    if (m.role === "tool") return { role: "tool", tool_call_id: m.tool_call_id, content: m.content || "" };
+    const a = { role: "assistant", content: m.content || "" };
+    if (m.tool_calls) a.tool_calls = m.tool_calls;
+    return a;
+  });
+}
+
+function toolDefs() {
+  const defs = [];
+  if ($("tool-web").checked) defs.push({ type: "function", function: {
+    name: "tim_web", description: "Tìm thông tin mới trên web theo từ khóa",
+    parameters: { type: "object", properties: { q: { type: "string", description: "từ khóa tìm kiếm" } }, required: ["q"] } } });
+  if ($("tool-rag").checked) defs.push({ type: "function", function: {
+    name: "hoi_tai_lieu", description: "Hỏi trong tài liệu đã đánh index trên máy",
+    parameters: { type: "object", properties: { query: { type: "string", description: "câu hỏi" } }, required: ["query"] } } });
+  return defs;
+}
+
+async function runTool(call) {
+  const name = call.function && call.function.name;
+  let args = {};
+  try { args = JSON.parse((call.function && call.function.arguments) || "{}"); } catch {}
+  if (name === "tim_web") {
+    const r = await fetch("/tools/search", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+      body: JSON.stringify({ q: args.q || "" }) });
+    return (await r.text()).slice(0, 6000);
+  }
+  if (name === "hoi_tai_lieu") {
+    const r = await fetch("/v1/rag/query", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+      body: JSON.stringify({ query: args.query || "" }) });
+    return (await r.text()).slice(0, 6000);
+  }
+  return JSON.stringify({ error: "tool không hỗ trợ: " + name });
+}
+
+async function streamChat(payload, onDelta) {
+  const r = await fetch("/v1/chat/completions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+    body: JSON.stringify(payload),
+    signal: streaming.signal,
+  });
+  if (!r.ok) throw new Error((await r.text()).slice(0, 300));
+  const reader = r.body.getReader();
+  const dec = new TextDecoder();
+  let buf = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    const lines = buf.split("\n");
+    buf = lines.pop();
+    for (const line of lines) {
+      if (!line.startsWith("data:")) continue;
+      const data = line.slice(5).trim();
+      if (data === "[DONE]") return;
+      let j; try { j = JSON.parse(data); } catch { continue; }
+      onDelta(j);
+    }
+  }
+}
+
+function mergeToolCall(acc, d) {
+  (d || []).forEach((tc) => {
+    const i = tc.index || 0;
+    if (!acc[i]) acc[i] = { id: tc.id, type: "function", function: { name: "", arguments: "" } };
+    if (tc.id) acc[i].id = tc.id;
+    if (tc.function) {
+      if (tc.function.name) acc[i].function.name += tc.function.name;
+      if (tc.function.arguments) acc[i].function.arguments += tc.function.arguments;
+    }
+  });
+}
+
+async function send() {
+  const c = cur();
+  const text = $("input").value.trim();
+  if ((!text && !attachImgs.length) || streaming || !c.model) return;
+  c.msgs.push({ role: "user", content: text, imgs: attachImgs.slice() });
+  if (c.msgs.filter((m) => m.role === "user").length === 1) {
+    c.title = (text || "Ảnh").slice(0, 48);
+  }
+  $("input").value = ""; autoGrow(); attachImgs = []; renderImgs(); saveChats(); renderAll();
+
+  streaming = new AbortController();
+  $("stop").classList.remove("hide");
+  try {
+    for (let round = 0; round < 4; round++) {
+      const asst = { role: "assistant", content: "", model: c.model, ts: Date.now() };
+      c.msgs.push(asst);
+      renderMsgs();
+      const calls = [];
+      let finish = null;
+      const payload = {
+        model: c.model, stream: true, stream_options: { include_usage: true },
+        messages: apiMessages(c),
+      };
+      const defs = toolDefs();
+      if (defs.length) payload.tools = defs;
+      await streamChat(payload, (j) => {
+        if (j.usage) asst.usage = j.usage;
+        const ch = (j.choices && j.choices[0]) || {};
+        const d = ch.delta || {};
+        if (d.reasoning_content) { asst.reasoning = (asst.reasoning || "") + d.reasoning_content; }
+        if (d.content) { asst.content += d.content; }
+        if (d.tool_calls) mergeToolCall(calls, d.tool_calls);
+        if (ch.finish_reason) finish = ch.finish_reason;
+        renderMsgs();
+      });
+      if (calls.length) {
+        asst.tool_calls = calls;
+        renderMsgs();
+        const results = [];
+        for (const call of calls) {
+          const out = await runTool(call);
+          results.push({ name: call.function.name, content: out });
+          c.msgs.push({ role: "tool", tool_call_id: call.id, content: out, name: call.function.name });
+        }
+        asst.tool_results = results;
+        saveChats(); renderMsgs();
+        continue; // cho model đọc kết quả tool rồi sinh tiếp
+      }
+      saveChats(); renderMsgs();
+      break;
+    }
+  } catch (e) {
+    if (e.name !== "AbortError") {
+      cur().msgs.push({ role: "assistant", content: "Lỗi: " + e.message });
+      renderMsgs();
+    }
+  } finally {
+    streaming = null;
+    $("stop").classList.add("hide");
+    saveChats(); renderAll();
+  }
+}
+
+function regen(idx) {
+  const c = cur();
+  while (c.msgs.length > idx) c.msgs.pop();
+  saveChats(); renderAll();
+  send();
+}
+
+// ---------- UI events ----------
+function autoGrow() {
+  const t = $("input");
+  t.style.height = "auto";
+  t.style.height = Math.min(200, t.scrollHeight) + "px";
+}
+function renderImgs() {
+  $("img-preview").innerHTML = attachImgs.map((u) => '<img src="' + u + '">').join("");
+}
+function pickModel(id, kind) {
+  cur().model = id;
+  localStorage.setItem("monas_model", id);
+  $("model-menu").classList.add("hide");
+  if (kind === "catalog") {
+    cur().msgs.push({ role: "assistant", content: "Model **" + id + "** chưa tải về máy. Chạy `mn pull " + id + "` trong terminal rồi nhắn tiếp nhé." });
+  }
+  saveChats(); renderAll();
+}
+
+$("new-chat").addEventListener("click", newChat);
+$("chat-search").addEventListener("input", renderChats);
+$("chat-list").addEventListener("click", (e) => {
+  const del = e.target.closest("[data-del]");
+  if (del) {
+    chats = chats.filter((c) => c.id !== del.dataset.del);
+    if (!chats.length) newChat(); else if (curId === del.dataset.del) curId = chats[0].id;
+    saveChats(); renderAll(); return;
+  }
+  const it = e.target.closest(".chat-item");
+  if (it) { curId = it.dataset.id; renderAll(); $("side").classList.remove("open"); }
+});
+$("model-btn").addEventListener("click", () => {
+  $("model-menu").classList.toggle("hide");
+  if (!$("model-menu").classList.contains("hide")) { loadModels(); $("model-q").focus(); }
+});
+$("model-q").addEventListener("input", renderModels);
+$("model-list").addEventListener("click", (e) => {
+  const m = e.target.closest("[data-model]");
+  if (m) pickModel(m.dataset.model, m.dataset.kind);
+});
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".picker")) $("model-menu").classList.add("hide");
+  const r = e.target.closest("[data-regen]");
+  if (r) regen(Number(r.dataset.regen));
+});
+$("send").addEventListener("click", send);
+$("stop").addEventListener("click", () => streaming && streaming.abort());
+$("input").addEventListener("input", autoGrow);
+$("input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); }
+});
+$("attach").addEventListener("click", () => $("file").click());
+$("file").addEventListener("change", () => {
+  const f = $("file").files[0];
+  if (!f) return;
+  const rd = new FileReader();
+  rd.onload = () => { attachImgs.push(rd.result); renderImgs(); };
+  rd.readAsDataURL(f);
+  $("file").value = "";
+});
+$("menu").addEventListener("click", () => $("side").classList.toggle("open"));
+
+// khởi động
+(async () => {
+  if (!token) { location.href = "/login"; return; }
+  loadChats();
+  renderAll();
+  autoGrow();
+  try {
+    const me = await (await fetch("/auth/me", { headers: { Authorization: "Bearer " + token } })).json();
+    $("quota").textContent = (me.quota_per_day || 0) + " lượt đám mây/ngày";
+  } catch {}
+  const c = cur();
+  if (!c.model) {
+    const r = await fetch("/v1/models", { headers: { Authorization: "Bearer " + token } }).then((x) => x.json()).catch(() => null);
+    const first = r && r.data && r.data[0] && r.data[0].id;
+    if (first) { c.model = first; saveChats(); renderModelBtn(); }
+  }
+})();
+</script>
+</body>
+</html>
