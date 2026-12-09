@@ -2,7 +2,7 @@
 ; Do ISCC.exe: iscc packaging\monas.iss (build.bat tu chay buoc nay neu co ISCC).
 
 #define AppName "monas"
-#define AppVersion "0.1.0"
+#define AppVersion "0.2.0"
 
 [Setup]
 AppId={{2B7E9C41-6D8A-4F3E-9B52-7A1D0C6E4F18}

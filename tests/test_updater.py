@@ -33,6 +33,7 @@ def _fake_release(monkeypatch, rel):
 
 
 def test_check_update_prefers_setup_exe(monkeypatch):
+    monkeypatch.setattr("omni.config.APP_VERSION", "0.1.0")  # không phụ thuộc version thật
     _fake_release(monkeypatch, {"tag_name": "v0.2.0", "assets": [
         {"name": "monas-0.2.0-win-x64.zip", "browser_download_url": "http://x/zip", "size": 1},
         {"name": "monas-0.2.0-win-x64-setup.exe", "browser_download_url": "http://x/setup", "size": 2},
@@ -46,6 +47,7 @@ def test_check_update_prefers_setup_exe(monkeypatch):
 
 
 def test_check_update_same_version_no_update(monkeypatch):
+    monkeypatch.setattr("omni.config.APP_VERSION", "0.1.0")
     _fake_release(monkeypatch, {"tag_name": "v0.1.0", "assets": [
         {"name": "a-setup.exe", "browser_download_url": "u", "size": 1}]})
     assert updater.check_update()["available"] is False

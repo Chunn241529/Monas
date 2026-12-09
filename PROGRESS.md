@@ -16,6 +16,11 @@ Lệnh CLI đã đổi `omni` → `monas` (package Python vẫn `omni`, data dir
 | RAG/summary "1M hiệu dụng": chunking overlap, hybrid BM25 + Qwen3-Embedding cosine, **RRF**, grounded citations `[n]`, summary map-reduce, API `/v1/rag/index` + `/v1/rag/query` | ✅ | `omni rag demo` trả lời đúng + cite [1] plan.md |
 | Model: `whisper-small`, `voice-vi` (vais1000), `gemma-3-4b` (Q4_K_M), `lfm3-omni` (**F16 3.47GB**), `qwen3-embed` (Q8_0) — đã pull trong `C:\Users\trung\.omni\models\` | ✅ | manifest.json |
 | llama.cpp nâng b10216 → **b12806** (winget ggml.llamacpp) — có `--mmproj`, `--embeddings`, `--rerank`, `/v1/realtime` | ✅ | `llama-server --version` |
+| llama.cpp b12806 → **b13043** (1.1.1-dev, winget) — kiến trúc **Qwen4** (`qwen4`, `qwen4exp` trong `llama.dll`) | ✅ | `llama-server --version`; smoke spawn+chat medgemma với binary mới |
+| `mn pull` tải **song song nhiều Range** (8 luồng mặc định, `MONAS_PULL_WORKERS` ≤32), resume theo dải 32MB (sidecar `.part.done`) + retry từng dải | ✅ | bench 851MB HF: single 45–64 MB/s ≈ parallel 50–64 MB/s (trần là line/CDN, không phải connection); sha256 khớp; test mock 10 dải + resume |
+| Web gộp về **1 framework Rust** (`webd`): `/models` kho model sạch (search + chip lọc + sort + copy lệnh `mn pull`, catalog 1000 GGUF nhúng trong binary), trang login bỏ thuật ngữ kỹ thuật (local-first/request/ngày/API…) | ✅ | `cargo build --release`; curl 200 `/` `/models` `/models.json`; DOM check: search "whisper"→5, chip "Giọng nói"→96 đúng loại, sort A–Z, copy "Đã sao chép" |
+| **Web chat** `/chat` (ChatGPT-like): sidebar hội thoại (localStorage), picker model search 3 nguồn (local + catalog + cloud), streaming SSE, markdown + code copy, tool bật/tắt (Tìm web `/tools/search`, Hỏi tài liệu `/v1/rag/query`), đính kèm ảnh, regenerate, mobile | ✅ | UI thật: login → `/chat`, gửi "1+1" → stream "Hai" + usage, model search đúng, hội thoại lưu localStorage; `node --check` JS |
+| **Bắt buộc đăng nhập toàn web**, auth qua API server tổng `monas.io.vn` (`MONAS_MASTER_URL`, cookie `monas_session`); `MONAS_MASTER_URL=self` = server tổng auth local; `packaging/start-master.bat` start riêng, không vào installer | ✅ | curl: `/chat` 303 khi thiếu cookie, 200 khi có; `/models.json` 401/200; register 200 + Set-Cookie; `/tools/search` trả kết quả thật; 6/6 cargo test + 168 pytest |
 | Context ép: config `ctx_size` / `rope_scale` (YaRN) / `kv_cache` (q4_0) — 1M CHẠY ĐƯỢC nhưng chất lượng chỉ đảm bảo 128K (n_ctx_train) | ✅ | smoke ctx 262144 + YaRN ×2, log `n_ctx_seq > n_ctx_train` |
 
 ## 2. Bugs đã fix (đừng vấp lại)
@@ -26,6 +31,8 @@ Lệnh CLI đã đổi `omni` → `monas` (package Python vẫn `omni`, data dir
 - Whisper bịa chữ từ nhạc/game → `vad_filter=True, condition_on_previous_text=False`
 - mmproj phải khớp quant (`Q4_K_M` → `mmproj-...-Q4_K_M.gguf`), alias HF phải verify tree trước khi hardcode (piper path, mmproj tên `mmproj-model-f16.gguf`)
 - numpy `or` trên array; monkeypatch `httpx.Client` phải capture `real_client` trước (recursion); MSYS path không đưa cho native Python
+- `_assign_to_job` gọi `ctypes` nhưng import nằm trong `_kill_job` → NameError bị `except: pass` nuốt, **Job Object fail-safe chưa bao giờ gán process** (app thoát không tự giết llama-server) → `import ctypes` module-level, test `IsProcessInJob`
+- `ensure()` tái sử dụng instance mà **bỏ qua `extra_args`** → `/v1/embeddings` **501** nếu server spawn kiểu chat (hoặc generate rác nếu ngược lại) → ghi `args` vào state, mismatch raise "chế độ khác — mn stop"
 
 ## 3. Cách chạy
 

@@ -2,7 +2,7 @@
 setlocal enabledelayedexpansion
 rem Build bo cai monas standalone Windows. Chay: packaging\build.bat (tu repo root hoac dau duong dan).
 cd /d "%~dp0.."
-set VER=0.1.0
+set VER=0.2.0
 set NAME=monas-%VER%-win-x64
 
 where uv >nul 2>nul || (echo [loi] khong thay uv & exit /b 1)
