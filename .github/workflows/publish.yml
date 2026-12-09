@@ -1,0 +1,22 @@
+name: publish
+
+# Push tag v* → build wheel/sdist → publish lên PyPI (trusted publishing, không cần secret).
+# Cần cấu hình 1 lần trên pypi.org: Publishing → add pending publisher
+#   project = monas-ai, owner = Chunn241529, repo = Monas, workflow = publish.yml, environment = pypi
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write # OIDC cho trusted publishing
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv build
+      - run: uv run --no-project --with twine twine check dist/*
+      - uses: pypa/gh-action-pypi-publish@release/v1

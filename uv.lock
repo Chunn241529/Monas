@@ -381,6 +381,73 @@ wheels = [
 ]
 
 [[package]]
+name = "monas-ai"
+source = { editable = "." }
+dependencies = [
+    { name = "fastapi" },
+    { name = "httpx" },
+    { name = "huggingface-hub" },
+    { name = "numpy" },
+    { name = "prompt-toolkit" },
+    { name = "pypdf" },
+    { name = "python-multipart" },
+    { name = "uvicorn", extra = ["standard"] },
+]
+
+[package.optional-dependencies]
+all = [
+    { name = "faster-whisper" },
+    { name = "pillow" },
+    { name = "piper-tts" },
+    { name = "pystray" },
+    { name = "sounddevice" },
+]
+tray = [
+    { name = "pillow" },
+    { name = "pystray" },
+]
+voice = [
+    { name = "faster-whisper" },
+    { name = "piper-tts" },
+    { name = "sounddevice" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "pyinstaller" },
+    { name = "pytest" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "fastapi", specifier = ">=0.115" },
+    { name = "faster-whisper", marker = "extra == 'all'", specifier = ">=1.0" },
+    { name = "faster-whisper", marker = "extra == 'voice'", specifier = ">=1.0" },
+    { name = "httpx", specifier = ">=0.27" },
+    { name = "huggingface-hub", specifier = ">=0.24" },
+    { name = "numpy", specifier = ">=1.26" },
+    { name = "pillow", marker = "extra == 'all'", specifier = ">=13.0.0" },
+    { name = "pillow", marker = "extra == 'tray'", specifier = ">=13.0.0" },
+    { name = "piper-tts", marker = "extra == 'all'", specifier = ">=1.2" },
+    { name = "piper-tts", marker = "extra == 'voice'", specifier = ">=1.2" },
+    { name = "prompt-toolkit", specifier = ">=3.0" },
+    { name = "pypdf", specifier = ">=5.0" },
+    { name = "pystray", marker = "extra == 'all'", specifier = ">=0.19.5" },
+    { name = "pystray", marker = "extra == 'tray'", specifier = ">=0.19.5" },
+    { name = "python-multipart", specifier = ">=0.0.9" },
+    { name = "sounddevice", marker = "extra == 'all'", specifier = ">=0.4.6" },
+    { name = "sounddevice", marker = "extra == 'voice'", specifier = ">=0.4.6" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.30" },
+]
+provides-extras = ["all", "tray", "voice"]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "pyinstaller", specifier = ">=6" },
+    { name = "pytest", specifier = ">=8" },
+]
+
+[[package]]
 name = "numpy"
 version = "2.5.5"
 source = { registry = "https://pypi.org/simple" }
@@ -408,57 +475,6 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/1b/81/0ccf314229450ec76363f3f6ec13d0ef54a24c53188787fc13136d6e52e6/numpy-2.5.5-cp313-cp313-win32.whl", hash = "sha256:10396f7c5ebc37d8f3cbdec44e3313912ccc2dc5841cc905de5de54ebbe8e2d3", size = 6141929, upload-time = "2026-11-15T21:30:51.528Z" },
     { url = "https://files.pythonhosted.org/packages/45/74/bb9161943fb65caf24e4bb04c788f5c7815e6cb78ac595e7f46781033c82/numpy-2.5.5-cp313-cp313-win_amd64.whl", hash = "sha256:e0608d1585557b68dcb6a70a41654f7536567960afad79d91752d2863b242b68", size = 12573354, upload-time = "2026-11-15T21:30:53.308Z" },
     { url = "https://files.pythonhosted.org/packages/ac/b0/792631d03588912e948c1249c03a78ca9af0c548670f8fd63ea014cbc14a/numpy-2.5.5-cp313-cp313-win_arm64.whl", hash = "sha256:e0b87886bb45621d9279dad4ab9f2d154b5db0b019d378c107b8f71527b06a4a", size = 10528296, upload-time = "2026-11-15T21:30:55.681Z" },
-]
-
-[[package]]
-name = "omni"
-version = "0.1.0"
-source = { editable = "." }
-dependencies = [
-    { name = "av" },
-    { name = "fastapi" },
-    { name = "faster-whisper" },
-    { name = "httpx" },
-    { name = "huggingface-hub" },
-    { name = "numpy" },
-    { name = "pillow" },
-    { name = "piper-tts" },
-    { name = "prompt-toolkit" },
-    { name = "pypdf" },
-    { name = "pystray" },
-    { name = "python-multipart" },
-    { name = "sounddevice" },
-    { name = "uvicorn", extra = ["standard"] },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "pyinstaller" },
-    { name = "pytest" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "av", specifier = ">=11,<19" },
-    { name = "fastapi", specifier = ">=0.115" },
-    { name = "faster-whisper", specifier = ">=1.0" },
-    { name = "httpx", specifier = ">=0.27" },
-    { name = "huggingface-hub", specifier = ">=0.24" },
-    { name = "numpy", specifier = ">=1.26" },
-    { name = "pillow", specifier = ">=13.0.0" },
-    { name = "piper-tts", specifier = ">=1.2" },
-    { name = "prompt-toolkit", specifier = ">=3.0" },
-    { name = "pypdf", specifier = ">=5.0" },
-    { name = "pystray", specifier = ">=0.19.5" },
-    { name = "python-multipart", specifier = ">=0.0.9" },
-    { name = "sounddevice", specifier = ">=0.4.6" },
-    { name = "uvicorn", extras = ["standard"], specifier = ">=0.30" },
-]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "pyinstaller", specifier = ">=6" },
-    { name = "pytest", specifier = ">=8" },
 ]
 
 [[package]]

@@ -11,7 +11,7 @@ from pathlib import Path
 import httpx
 
 from omni import auth, chat, cloud, registry, usage as usage_mod
-from omni.config import Config, bundle_bin, load_env
+from omni.config import APP_VERSION, DIST_NAME, Config, bundle_bin, load_env
 from omni.runtime import LlamaRuntime
 
 
@@ -21,42 +21,69 @@ HIDDEN = {"user", "key", "tunnel", "usage"}
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
-        prog="monas", usage="monas <lệnh> [tuỳ chọn]", add_help=False,
-        description="monas — AI đa phương thức chạy local: chat, ảnh, giọng nói, RAG.",
-        epilog="Model: monas pull gemma-3-4b · monas list · monas rm <model>\n"
-               "Hỏi nhanh: monas ask \"xin chào\"  ·  monas chat\n"
-               "Server local: monas serve  (API http://127.0.0.1:8090/v1)",
+        prog="mn",
+        add_help=False,
+        description="monas — AI đa phương thức chạy local (llama.cpp): chat, ảnh, video, "
+                    "giọng nói, RAG. Model và dữ liệu không rời khỏi máy.\n"
+                    "Xem tuỳ chọn của từng lệnh: mn <lệnh> --help",
+        epilog="\n".join([
+            "Bắt đầu nhanh:",
+            "  mn pull gemma-3-4b          # tải model chat (kèm projector cho ảnh)",
+            "  mn ask \"xin chào\"          # hỏi một câu",
+            "  mn chat                    # chat nhiều lượt",
+            "  mn serve                   # server API http://127.0.0.1:8090/v1",
+            "",
+            "Nhóm lệnh:",
+            "  model   list · pull · rm · show · create · cp · ps · stop",
+            "  hỏi đáp ask · chat · run",
+            "  media   video · stt · tts · voice",
+            "  tài liệu index · rag · summary",
+            "  khác    serve · login · update",
+            "",
+            "Tài liệu: https://github.com/Chunn241529/Monas  ·  Web: https://monas.io.vn",
+        ]),
         formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("-h", "--help", action="help", help="xem trợ giúp")
-    p._positionals.title = "lệnh"  # noqa: SLF001 — nhãn tiếng Việt cho help
-    p._optionals.title = "tuỳ chọn"  # noqa: SLF001
+    p.add_argument("-V", "--version", action="version", version=f"mn {APP_VERSION}",
+                   help="in phiên bản rồi thoát")
+    p._positionals.title = "lệnh (mn <lệnh> --help để xem tuỳ chọn)"  # noqa: SLF001
+    p._optionals.title = "tuỳ chọn chung"  # noqa: SLF001
     sub = p.add_subparsers(dest="cmd", required=False, metavar="<lệnh>")
-    serve = sub.add_parser("serve", help="chạy server API local (127.0.0.1:8090)")
-    serve.add_argument("--port", type=int, default=None)
-    serve.add_argument("--host", default=None, help="mặc định 127.0.0.1; bind public cần API key")
+
+    # --- server ---
+    serve = sub.add_parser("serve", help="chạy server API local (mặc định 127.0.0.1:8090)")
+    serve.add_argument("--port", type=int, default=None,
+                       help="cổng (mặc định 8090)")
+    serve.add_argument("--host", default=None,
+                       help="địa chỉ bind (mặc định 127.0.0.1); bind public cần tài khoản trước")
     serve.add_argument("--tray", action=argparse.BooleanOptionalAction, default=True,
                        help="hiện tray icon (tắt hoàn toàn + cập nhật); --no-tray để chạy headless")
-    lst = sub.add_parser("list", help="model đã pull về máy")
+
+    # --- model ---
+    lst = sub.add_parser("list", help="model đã pull về máy (+ model cloud khả dụng)")
     lst.add_argument("--all", action="store_true", help="hiện cả id nguồn nội bộ của gateway")
-    pull = sub.add_parser("pull", help="tải model (alias | org/repo | org/repo:QUANT)")
-    pull.add_argument("spec", help="alias | org/repo | org/repo:QUANT")
-    pull.add_argument("--file", help="chỉ định thẳng file trong repo")
-    run = sub.add_parser("run", help="chạy thử model với 1 câu hỏi")
-    run.add_argument("model")
-    run.add_argument("prompt", nargs="?")
+    pull = sub.add_parser("pull", help="tải model từ HuggingFace")
+    pull.add_argument("spec", metavar="<model>", help="alias | org/repo | org/repo:QUANT (vd gemma-3-4b)")
+    pull.add_argument("--file", help="chỉ định thẳng tên file trong repo (bỏ qua dò quant)")
+    run = sub.add_parser("run", help="chạy model: 1 câu hỏi, hoặc chat nếu không có prompt")
+    run.add_argument("model", metavar="<model>", help="model đã pull (tự tải nếu chưa có)")
+    run.add_argument("prompt", nargs="?", help="câu hỏi; bỏ trống = mở chat với model đó")
     rm = sub.add_parser("rm", help="xóa model (giữ file nếu model khác dùng chung)")
-    rm.add_argument("model")
+    rm.add_argument("model", metavar="<model>", help="tên model cần xóa")
     crt = sub.add_parser("create", help="tạo model từ Modelfile (FROM model đã pull)")
-    crt.add_argument("name")
-    crt.add_argument("-f", "--file", default="Modelfile", help="file Modelfile; - = stdin")
-    cp = sub.add_parser("cp", aliases=["copy"], help="nhân bản model đã pull (không tải lại)")
-    cp.add_argument("src")
-    cp.add_argument("dst")
-    sub.add_parser("ps", help="model đang chạy")
+    crt.add_argument("name", metavar="<tên>", help="tên model mới")
+    crt.add_argument("-f", "--file", default="Modelfile",
+                     help="file Modelfile (mặc định ./Modelfile; - = đọc stdin)")
+    cp = sub.add_parser("cp", aliases=["copy"], help="nhân bản model đã pull (không tải lại, không copy file)")
+    cp.add_argument("src", metavar="<nguồn>", help="model gốc")
+    cp.add_argument("dst", metavar="<đích>", help="tên model mới")
+    sub.add_parser("ps", help="model đang chạy (pid + địa chỉ)")
     show = sub.add_parser("show", help="chi tiết model (Modelfile, file, params)")
-    show.add_argument("model")
-    stop = sub.add_parser("stop", aliases=["unload"], help="dừng model đang chạy")
-    stop.add_argument("model", nargs="?")
+    show.add_argument("model", metavar="<model>", help="model đã pull")
+    stop = sub.add_parser("stop", aliases=["unload"], help="dừng model đang chạy, giải phóng RAM/VRAM")
+    stop.add_argument("model", nargs="?", metavar="<model>", help="bỏ trống = dừng tất cả")
+
+    # --- auth / cloud ---
     usr = sub.add_parser("user", help=argparse.SUPPRESS)
     usr_sub = usr.add_subparsers(dest="user_cmd", required=True)
     usr_add = usr_sub.add_parser("add")
@@ -71,8 +98,8 @@ def build_parser() -> argparse.ArgumentParser:
     usr_rm.add_argument("name")
     lg = sub.add_parser("login", help="đăng nhập monas.io.vn lấy token dùng model cloud")
     lg.add_argument("--url", default=None, help="mặc định https://monas.io.vn")
-    lg.add_argument("-u", "--user", default=None)
-    lg.add_argument("--password", default=None, help="bỏ trống → hỏi")
+    lg.add_argument("-u", "--user", default=None, help="tên đăng nhập; bỏ trống → hỏi")
+    lg.add_argument("--password", default=None, help="bỏ trống → hỏi (không hiện trên màn hình)")
     key = sub.add_parser("key", help=argparse.SUPPRESS)
     key_sub = key.add_subparsers(dest="key_cmd", required=True)
     key_add = key_sub.add_parser("add")
@@ -85,39 +112,45 @@ def build_parser() -> argparse.ArgumentParser:
     tun.add_argument("--port", type=int, default=None)
     tun.add_argument("--token", default=None, help="named tunnel token (hoặc MONAS_TUNNEL_TOKEN); thiếu = quick tunnel")
     upd = sub.add_parser("update", help="kiểm tra/cập nhật bản mới")
-    upd.add_argument("--check", action="store_true", help="chỉ kiểm tra bản mới, không cài")
+    upd.add_argument("--check", action="store_true", help="chỉ kiểm tra, không cài")
+
+    # --- tài liệu ---
     idx = sub.add_parser("index", help="đánh index tài liệu cho RAG")
-    idx.add_argument("path", help="file hoặc thư mục (.txt/.md/.pdf)")
-    idx.add_argument("--name")
-    rg = sub.add_parser("rag", help="hỏi trên tài liệu đã index")
-    rg.add_argument("name")
-    rg.add_argument("question")
-    rg.add_argument("--top-k", type=int, default=6)
-    rg.add_argument("--model")
-    summ = sub.add_parser("summary", help="tóm tắt file/tài liệu")
-    summ.add_argument("path")
-    summ.add_argument("--focus")
-    summ.add_argument("--model")
-    ask = sub.add_parser("ask", help="hỏi nhanh 1 câu (kèm --image nếu cần)")
-    ask.add_argument("question")
-    ask.add_argument("--image")
-    ask.add_argument("--model")
-    sub.add_parser("chat", help="chat nhiều lượt trong terminal")
-    vid = sub.add_parser("video", help="hỏi về nội dung video")
-    vid.add_argument("path")
-    vid.add_argument("question")
+    idx.add_argument("path", metavar="<đường_dẫn>", help="file hoặc thư mục (.txt/.md/.pdf)")
+    idx.add_argument("--name", help="tên index (mặc định = tên file/thư mục)")
+    rg = sub.add_parser("rag", help="hỏi trên tài liệu đã index (trả lời kèm trích dẫn)")
+    rg.add_argument("name", metavar="<index>", help="tên index đã tạo bằng `mn index`")
+    rg.add_argument("question", metavar="<câu_hỏi>", help="câu hỏi (đặt trong nháy)")
+    rg.add_argument("--top-k", type=int, default=6, help="số đoạn đưa vào ngữ cảnh (mặc định 6)")
+    rg.add_argument("--model", help="model trả lời (mặc định theo config)")
+    summ = sub.add_parser("summary", help="tóm tắt file/tài liệu dài")
+    summ.add_argument("path", metavar="<đường_dẫn>", help="file cần tóm tắt")
+    summ.add_argument("--focus", help="tập trung vào khía cạnh nào (vd \"quyết định\")")
+    summ.add_argument("--model", help="model tóm tắt (mặc định theo config)")
+
+    # --- hỏi đáp ---
+    ask = sub.add_parser("ask", help="hỏi nhanh 1 câu (kèm --image để hỏi về ảnh)")
+    ask.add_argument("question", metavar="<câu_hỏi>", help="câu hỏi (đặt trong nháy)")
+    ask.add_argument("--image", help="file ảnh đính kèm")
+    ask.add_argument("--model", help="model trả lời (mặc định theo config)")
+    sub.add_parser("chat", help="chat nhiều lượt trong terminal (/help để xem lệnh)")
+
+    # --- media ---
+    vid = sub.add_parser("video", help="hỏi về nội dung video (frame + phiên âm)")
+    vid.add_argument("path", metavar="<file>", help="file video (cần ffmpeg trên PATH)")
+    vid.add_argument("question", metavar="<câu_hỏi>", help="câu hỏi về video")
     stt = sub.add_parser("stt", help="chuyển giọng nói thành chữ")
-    stt.add_argument("file")
-    stt.add_argument("--language")
+    stt.add_argument("file", metavar="<file>", help="file audio/video cần phiên âm")
+    stt.add_argument("--language", help="mã ngôn ngữ (vd vi, en); bỏ trống = tự nhận")
     tts = sub.add_parser("tts", help="đọc văn bản thành audio")
-    tts.add_argument("text")
-    tts.add_argument("-o", "--out", required=True)
-    tts.add_argument("--voice", default="vi", help="vi | en | <tên piper voice>")
+    tts.add_argument("text", metavar="<văn_bản>", help="văn bản cần đọc (đặt trong nháy)")
+    tts.add_argument("-o", "--out", required=True, metavar="<file.wav>", help="file wav đầu ra")
+    tts.add_argument("--voice", default="vi", help="vi | en | <tên piper voice> (mặc định vi)")
     usg = sub.add_parser("usage", help=argparse.SUPPRESS)
     usg.add_argument("--days", type=int, default=None)
     usg.add_argument("--user")
     usg.add_argument("--price", action="store_true", help="quy ra USD: giá gốc + giá bán (× cloud_markup)")
-    sub.add_parser("voice", help="giọng TTS có sẵn trong máy")
+    sub.add_parser("voice", help="chat bằng giọng nói (push-to-talk: Enter nói, Enter dừng)")
     _hide_suppressed(p)
     return p
 
@@ -309,7 +342,18 @@ def _chat_loop(runtime, model_id: str, cfg=None) -> int:
         msgs.append({"role": "assistant", "content": _stream_print(runtime, model_id, msgs, cfg)})
 
 
+def _force_utf8_stdio() -> None:
+    """Windows pipe/redirect mặc định cp125x → in tiếng Việt crash UnicodeEncodeError."""
+    for s in (sys.stdout, sys.stderr):
+        try:
+            s.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError, OSError):
+            pass
+
+
 def main(argv: list[str] | None = None) -> int:
+    if argv is None:
+        _force_utf8_stdio()  # entry pip gọi main() trực tiếp; argv có giá trị = test → đừng đụng stdio
     try:
         return _run(argv)
     except RuntimeError as e:  # vd thiếu env key của model cloud — báo gọn, không traceback
@@ -321,6 +365,9 @@ def main(argv: list[str] | None = None) -> int:
         except Exception:  # noqa: BLE001
             body = e.response.reason_phrase
         print(f"lỗi {e.response.status_code} từ model cloud: {body}", file=sys.stderr)
+        return 1
+    except ImportError as e:  # extra [voice]/[tray] chưa cài
+        print(f"thiếu thư viện: {e.name or e} — cài: pip install {DIST_NAME}[all]", file=sys.stderr)
         return 1
 
 
@@ -359,7 +406,7 @@ def _run(argv: list[str] | None = None) -> int:
         if args.check:
             return 0
         if not getattr(sys, "frozen", False):
-            print("Chạy từ source — không tự cập nhật. Tải installer từ GitHub Releases.")
+            print(f"Cài bằng pip — nâng cấp:  pip install -U {DIST_NAME}")
             return 0
         upd_dir = Path.home() / ".omni" / "updates"
         upd_dir.mkdir(parents=True, exist_ok=True)

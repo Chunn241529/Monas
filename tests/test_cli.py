@@ -351,3 +351,32 @@ def test_help_clean_and_hides_backend_commands(capsys):
 def test_hidden_command_still_works(capsys):
     args = build_parser().parse_args(["usage", "--days", "1"])
     assert args.cmd == "usage"
+
+
+def test_version_flag(capsys):
+    import pytest
+
+    from omni.config import APP_VERSION
+
+    with pytest.raises(SystemExit) as ex:
+        build_parser().parse_args(["-V"])
+    assert ex.value.code == 0
+    assert APP_VERSION in capsys.readouterr().out
+
+
+def test_help_survives_ascii_stdout(capsys):
+    """Windows pipe/redirect: stdout cp125x không encode được tiếng Việt → không được crash."""
+    import io
+    import sys
+
+    from omni.cli import _force_utf8_stdio
+
+    buf = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+    real, sys.stdout = sys.stdout, buf
+    try:
+        _force_utf8_stdio()
+        build_parser().print_help()
+        buf.flush()
+    finally:
+        sys.stdout = real
+    assert "monas" in buf.buffer.getvalue().decode("utf-8", "replace")

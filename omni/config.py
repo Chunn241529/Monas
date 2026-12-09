@@ -8,18 +8,18 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-_LLAMA_CPP_DEFAULT = Path("D:/project/monas/llama.cpp/build/bin/Release/llama-server.exe")
-APP_VERSION = "0.1.0"  # bump khi phát hành (ghép với version trong pyproject)
+DIST_NAME = "monas-ai"  # tên trên PyPI — `pip install -U monas-ai`
+APP_VERSION = "0.2.0"  # nguồn duy nhất: hatch đọc biến này cho version wheel
 
 
 def load_env() -> None:
     """Nạp key provider từ .env của SERVER (không phải của end-user).
 
-    Thứ tự: $MONAS_ENV_FILE → ~/.omni/.env → .env cạnh app. Env thật (systemd/docker/setx)
-    luôn thắng file — file chỉ điền chỗ trống.
+    Thứ tự: $MONAS_ENV_FILE → ~/.omni/.env → .env cạnh app → .env ở thư mục hiện tại.
+    Env thật (systemd/docker/setx) luôn thắng file — file chỉ điền chỗ trống.
     """
     candidates = [os.environ.get("MONAS_ENV_FILE", ""), str(Path.home() / ".omni" / ".env"),
-                  str(_app_dir() / ".env")]
+                  str(_app_dir() / ".env"), str(Path.cwd() / ".env")]
     for name in candidates:
         p = Path(name)
         if not name or not p.is_file():
@@ -40,19 +40,23 @@ def _app_dir() -> Path:
 
 
 def bundle_bin() -> Path | None:
-    """bin/ cạnh binary (bộ cài) chứa llama-server + ffmpeg. None nếu không có."""
+    """Thư mục chứa binary đi kèm: bin/ cạnh app (bộ cài) → ~/.omni/bin (bản pip). None nếu không có."""
     d = _app_dir() / "bin"
-    return d if d.is_dir() else None
+    if d.is_dir():
+        return d
+    home_bin = Path.home() / ".omni" / "bin"
+    return home_bin if home_bin.is_dir() else None
 
 
 def tray_icon_path() -> Path | None:
-    """assets/monas.png cho tray/exe icon: frozen = trong bundle, dev = gốc repo."""
+    """assets/monas.png cho tray/exe icon: bundle PyInstaller → package (pip) → gốc repo."""
     cands = []
     if getattr(sys, "frozen", False):
         meipass = getattr(sys, "_MEIPASS", None)
         if meipass:
             cands.append(Path(meipass) / "assets" / "monas.png")
     cands.append(_app_dir() / "assets" / "monas.png")
+    cands.append(Path(__file__).with_name("assets") / "monas.png")
     for p in cands:
         if p.exists():
             return p
@@ -89,12 +93,11 @@ def find_llama_server() -> Path:
         exe = bundled / ("llama-server.exe" if os.name == "nt" else "llama-server")
         if exe.exists():
             return exe
-    if _LLAMA_CPP_DEFAULT.exists():
-        return _LLAMA_CPP_DEFAULT
     which = shutil.which("llama-server")
     if which:
         return Path(which)
-    raise FileNotFoundError("không thấy llama-server — set OMNI_LLAMA_SERVER hoặc thêm vào PATH")
+    raise FileNotFoundError("không thấy llama-server — set OMNI_LLAMA_SERVER, "
+                            "đặt vào ~/.omni/bin, hoặc thêm vào PATH")
 
 
 def _default_ngl() -> int:

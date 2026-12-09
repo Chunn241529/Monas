@@ -31,7 +31,7 @@ Phần lõi suy luận chạy trên [llama.cpp](https://github.com/ggml-org/llam
 
 ## Yêu cầu
 
-- Python 3.12–3.13 và [uv](https://docs.astral.sh/uv/)
+- Python 3.12–3.13
 - [`llama-server`](https://github.com/ggml-org/llama.cpp) · bản 2025+ có `--mmproj` (vd `winget install ggml.llamacpp`, hoặc build từ source)
 - `ffmpeg` trên PATH (dùng cho video)
 - GPU NVIDIA là tùy chọn · có `nvidia-smi` thì tự offload GPU, không thì chạy CPU
@@ -39,13 +39,29 @@ Phần lõi suy luận chạy trên [llama.cpp](https://github.com/ggml-org/llam
 ## Cài đặt
 
 ```bash
-uv sync --dev
+pip install monas-ai          # lõi: chat, ảnh, RAG, server API
+pip install "monas-ai[all]"   # + STT/TTS/voice (faster-whisper, piper) + tray icon
 ```
 
-Nếu `llama-server` không nằm trong PATH:
+Lệnh: `mn` (hoặc `monas`). Kiểm tra: `mn --help`, `mn --version`.
+
+Extra tách riêng nếu muốn gọn:
+
+| Extra | Nội dung |
+|---|---|
+| `monas-ai[voice]` | `stt`, `tts`, `video`, `voice` (faster-whisper, piper-tts, sounddevice) |
+| `monas-ai[tray]` | tray icon của `mn serve` (pystray, pillow) |
+
+`llama-server` không nằm trong PATH thì đặt vào `~/.omni/bin/` (cùng `ffmpeg` nếu muốn) — monas tự tìm ở đó, hoặc set biến môi trường:
 
 ```bash
 export OMNI_LLAMA_SERVER=/đường/dẫn/đến/llama-server   # Windows: set OMNI_LLAMA_SERVER=...
+```
+
+### Từ source (phát triển)
+
+```bash
+uv sync --dev
 ```
 
 ## Bắt đầu nhanh
@@ -195,7 +211,7 @@ http://127.0.0.1:8095/          (hoặc https://<tunnel-url>/)
 
 `mn serve` tự chạy kèm `webd` nếu thấy binary (`bin/webd.exe` cạnh app, hoặc `webd/target/release/webd.exe` khi dev; build: `cd webd && cargo build --release`). `/` trên daemon Python redirect 307 sang web. Token phát ở Rust và token Python phát dùng chung một `accounts.json` — API hai bên chấp nhận lẫn nhau; mật khẩu scrypt cùng tham số nên `mn user` vẫn quản trị được user tạo từ web.
 
-Trang web có: đăng nhập · đăng ký (mã mời tùy chọn) · tạo/thu hồi token (nhãn + id) · hạn mức/ngày · bảng dùng cloud 7 ngày kèm giá bán. Token chỉ hiện **một lần** lúc tạo. Env: `MONAS_WEB_ADDR` (mặc định 127.0.0.1:8095), `MONAS_WEB_URL` (URL daemon Python redirect tới), `MONAS_API_URL` (hiện trên web), `MONAS_REGISTER_CODE`, `MONAS_REGISTER_QUOTA`, `MONAS_REGISTER_LOCAL_QUOTA`.
+Trang web có: **kho model** (`/models` — tìm kiếm, lọc theo loại, sắp xếp, copy lệnh `mn pull`; catalog 1000 repo GGUF nhúng trong binary) · đăng nhập · đăng ký (mã mời tùy chọn) · tạo/thu hồi token (nhãn + id) · hạn mức/ngày · bảng dùng cloud 7 ngày kèm giá bán. Token chỉ hiện **một lần** lúc tạo. Env: `MONAS_WEB_ADDR` (mặc định 127.0.0.1:8095), `MONAS_WEB_URL` (URL daemon Python redirect tới), `MONAS_API_URL` (hiện trên web), `MONAS_REGISTER_CODE`, `MONAS_REGISTER_QUOTA`, `MONAS_REGISTER_LOCAL_QUOTA`.
 
 Đăng ký tự do mặc định; muốn đóng cổng thì set env `MONAS_REGISTER_CODE=<mã>` — web sẽ đòi mã mời. User tự đăng ký nhận `register_quota_per_day` (mặc định 100 request/ngày), admin nâng bằng `mn user passwd`/sửa accounts.
 

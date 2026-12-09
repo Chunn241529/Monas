@@ -12,7 +12,7 @@ from pathlib import Path
 
 import httpx
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import RedirectResponse, Response, StreamingResponse
+from fastapi.responses import JSONResponse, RedirectResponse, Response, StreamingResponse
 
 from omni import auth, chat, cloud, rag as rag_mod, registry, usage as usage_mod
 from omni.config import Config, load_env
@@ -421,6 +421,30 @@ def create_app(cfg: Config, runtime: LlamaRuntime) -> FastAPI:
             if lane == "local":
                 gpu.release()
 
+    @app.post("/tools/search")
+    def tools_search(body: dict) -> dict:
+        """Tool "Tìm web" của chat web: DuckDuckGo Instant Answer (JSON, không key, không dependency mới)."""
+        q = str(body.get("q") or body.get("query") or "").strip()
+        if not q:
+            raise HTTPException(400, "thiếu q")
+        try:
+            r = httpx.get("https://api.duckduckgo.com/",
+                          params={"q": q, "format": "json", "no_html": 1, "skip_disambig": 1},
+                          timeout=10)
+            data = r.json()
+        except (httpx.HTTPError, ValueError) as e:
+            raise HTTPException(502, f"tìm web lỗi: {e}")
+        out = []
+        if data.get("AbstractText"):
+            out.append({"title": data.get("Heading") or q, "text": data["AbstractText"],
+                        "url": data.get("AbstractURL", "")})
+        for t in (data.get("RelatedTopics") or [])[:6]:
+            if isinstance(t, dict) and t.get("Text"):
+                out.append({"title": str(t["Text"])[:80], "text": t["Text"], "url": t.get("FirstURL", "")})
+        if not out:
+            out.append({"title": q, "text": "không có kết quả tức thì", "url": ""})
+        return {"query": q, "results": out[:8]}
+
     return app
 
 
@@ -491,6 +515,13 @@ def main(cfg: Config | None = None, port: int | None = None, host: str | None = 
 
     from omni import tray as tray_mod, updater
     from omni.config import APP_VERSION
+
+    try:
+        import pystray  # noqa: F401 — kiểm tra extra [tray] trước khi khởi động
+    except ImportError:
+        print("thiếu tray icon — chạy headless. Cài: pip install monas-ai[tray]")
+        uvicorn.run(app, host=host, port=port or cfg.api_port)
+        return
 
     config = uvicorn.Config(app, host=host, port=port or cfg.api_port)
     server = uvicorn.Server(config)
