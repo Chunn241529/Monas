@@ -2,8 +2,11 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -105,17 +108,55 @@ def resolve(spec: str, file: str | None = None) -> ModelSpec:
     return ModelSpec(spec, repo, kind, files, _slug(spec))
 
 
+# Tải song song: file >= _PARALLEL_MIN chia dải _CHUNK, WORKERS request Range cùng lúc
+# (1 connection bị CDN throttle — nhiều connection = hết băng thông). Đổi qua env nếu cần:
+#   MONAS_PULL_WORKERS=16 mn pull ...
+_PARALLEL_MIN = 32 << 20
+_CHUNK = 32 << 20
+WORKERS = max(1, min(32, int(os.environ.get("MONAS_PULL_WORKERS") or 8)))
+
+
+def _donefile(part: Path) -> Path:
+    """Sidecar ghi chỉ số dải đã tải xong — để resume mà không phải tải lại dải đủ."""
+    return part.with_name(part.name + ".done")
+
+
+def _range_capable(client: httpx.Client, url: str) -> bool:
+    try:
+        with client.stream("GET", url, headers={"Range": "bytes=0-0"}, follow_redirects=True) as r:
+            return r.status_code == 206
+    except httpx.HTTPError:
+        return False
+
+
 def _download(client: httpx.Client, url: str, dest: Path, progress=None) -> None:
     if dest.exists() and dest.stat().st_size > 0:
         return  # đã tải rồi — pull lại chỉ tải file thiếu
     part = dest.with_suffix(dest.suffix + ".part")
-    done = part.stat().st_size if part.exists() else 0
+    df = _donefile(part)
+    if df.exists() and not part.exists():
+        df.unlink()  # sidecar mồ côi
+    # có sidecar = part đang ở chế độ song song (đã preallocate đủ total) → done tính theo sidecar,
+    # không theo size file (size = total ≠ đã tải xong!)
+    done = 0 if df.exists() else (part.stat().st_size if part.exists() else 0)
     headers = {"Range": f"bytes={done}-"} if done else {}
     with client.stream("GET", url, headers=headers, follow_redirects=True) as r:
-        r.raise_for_status()
-        if done and r.status_code != 206:  # server bỏ qua Range → file .part vô dụng, tải lại từ đầu
-            done = 0
-        total = done + int(r.headers.get("content-length") or 0)
+        if r.status_code not in (200, 206):
+            r.raise_for_status()
+        ranges_ok = r.status_code == 206
+        cr = r.headers.get("content-range") or ""
+        if "/" in cr and cr.rsplit("/", 1)[1].isdigit():
+            total = int(cr.rsplit("/", 1)[1])
+        else:
+            total = (done if ranges_ok else 0) + int(r.headers.get("content-length") or 0)
+        if not ranges_ok and done:
+            done = 0  # server bỏ qua Range → file .part vô dụng, tải lại từ đầu
+        if (ranges_ok or _range_capable(client, url)) and (df.exists() or total - done >= _PARALLEL_MIN):
+            r.close()
+            _download_parallel(client, url, part, dest.name, total, progress)
+            part.replace(dest)
+            return
+        df.unlink(missing_ok=True)  # tải 1 luồng từ đầu — bỏ lưới dải cũ
         with open(part, "ab" if done else "wb") as f:
             for chunk in r.iter_bytes(1 << 20):
                 f.write(chunk)
@@ -123,6 +164,60 @@ def _download(client: httpx.Client, url: str, dest: Path, progress=None) -> None
                 if progress:
                     progress(dest.name, done, total)
     part.replace(dest)
+
+
+def _download_parallel(client: httpx.Client, url: str, part: Path, name: str, total: int,
+                       progress=None) -> None:
+    """Tải dải song song, ghi thẳng vào offset trong .part (không ghép/ghép file)."""
+    df = _donefile(part)
+    n = (total + _CHUNK - 1) // _CHUNK
+    complete: set[int] = set()
+    if df.exists():
+        complete = {int(x) for x in df.read_text().split() if x.isdigit()}
+    elif part.exists():  # resume từ đường 1 luồng cũ: prefix liên tục, dải dở thì tải lại
+        prefix = part.stat().st_size
+        complete = {i for i in range(n) if (i + 1) * _CHUNK <= prefix}
+    df.write_text("".join(f"{i}\n" for i in sorted(complete)))  # kiêm marker "part preallocate đủ"
+    if not part.exists() or part.stat().st_size < total:
+        with open(part, "r+b" if part.exists() else "wb") as f:
+            f.seek(total - 1)
+            f.write(b"\0")  # cấp phát sẵn dung lượng — worker ghi đè vào chỗ trống
+    state = {"done": sum(min(_CHUNK, total - i * _CHUNK) for i in complete)}
+    lock = threading.Lock()
+
+    def fetch(i: int) -> None:
+        a, b = i * _CHUNK, min((i + 1) * _CHUNK, total) - 1
+        last: Exception | None = None
+        for attempt in range(3):
+            try:
+                with client.stream("GET", url, headers={"Range": f"bytes={a}-{b}"},
+                                   follow_redirects=True) as r:
+                    if r.status_code != 206:
+                        raise RuntimeError(f"{name}: server trả {r.status_code} thay vì 206 cho Range {a}-{b}")
+                    got = 0
+                    with open(part, "r+b") as f:
+                        f.seek(a)
+                        for chunk in r.iter_bytes(1 << 20):
+                            f.write(chunk)
+                            got += len(chunk)
+                if got != b - a + 1:  # thiếu bytes = file hỏng âm thầm — thử lại dải này
+                    raise OSError(f"dải {a}-{b}: nhận {got}/{b - a + 1} bytes")
+                with lock:
+                    state["done"] += b - a + 1
+                    with open(df, "a", encoding="utf-8") as fh:
+                        fh.write(f"{i}\n")
+                    if progress:
+                        progress(name, state["done"], total)
+                return
+            except (httpx.HTTPError, OSError) as e:
+                last = e
+                time.sleep(1 + attempt)
+        raise RuntimeError(f"{name}: tải dải {a}-{b} thất bại sau 3 lần — {last}")
+
+    with ThreadPoolExecutor(max_workers=min(WORKERS, n)) as ex:
+        for fu in [ex.submit(fetch, i) for i in range(n) if i not in complete]:
+            fu.result()
+    df.unlink(missing_ok=True)
 
 
 def pull(spec: str, models_dir: Path, file: str | None = None, client: httpx.Client | None = None,

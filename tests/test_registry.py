@@ -98,6 +98,45 @@ def test_pull_reports_progress(cfg):
     assert calls[-1] == ("vi_VN-vais1000-medium.onnx", 4, 4)
 
 
+def test_download_parallel_chunks_and_resume(cfg, monkeypatch):
+    """File lớn → nhiều request Range song song, ghép đúng byte; resume bỏ dải đã xong."""
+    monkeypatch.setattr(registry, "_PARALLEL_MIN", 8)
+    monkeypatch.setattr(registry, "_CHUNK", 4)
+    monkeypatch.setattr(registry, "WORKERS", 4)
+    data = bytes(range(40))  # 10 dải x 4 bytes
+    seen = []
+
+    def handler(req):
+        rng = req.headers.get("range")
+        seen.append(rng)
+        if rng is None:  # request đầu (dò size) → 200 full
+            return httpx.Response(200, content=data)
+        a, b = (int(x) for x in rng.split("=")[1].split("-"))
+        return httpx.Response(206, content=data[a:b + 1],
+                              headers={"content-range": f"bytes {a}-{b}/{len(data)}"})
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    cfg.models_dir.mkdir(parents=True)
+    dest = cfg.models_dir / "big.gguf"
+    calls = []
+    registry._download(client, "http://hf/x", dest, progress=lambda n, d, t: calls.append((n, d, t)))
+    assert dest.read_bytes() == data
+    assert calls[-1] == ("big.gguf", 40, 40)
+    chunk_reqs = [s for s in seen if s and s != "bytes=0-0"]
+    assert len(chunk_reqs) == 10  # đủ 10 dải, mỗi dải đúng 1 request
+    assert not (cfg.models_dir / "big.gguf.part.done").exists()
+
+    # resume: 3 dải đầu đã xong (sidecar) → chỉ tải 7 dải còn lại
+    dest.unlink()
+    seen.clear()
+    part = cfg.models_dir / "big.gguf.part"
+    part.write_bytes(data[:12] + bytes(28))  # preallocate đủ total, 3 dải đầu đúng dữ liệu
+    (cfg.models_dir / "big.gguf.part.done").write_text("0\n1\n2\n")
+    registry._download(client, "http://hf/x", dest)
+    assert dest.read_bytes() == data
+    assert len([s for s in seen if s and s != "bytes=0-0"]) == 7
+
+
 def test_pull_stt_uses_snapshot(cfg, monkeypatch):
     calls = {}
 
