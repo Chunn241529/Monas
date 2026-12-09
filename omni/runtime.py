@@ -1,6 +1,7 @@
 """llama-server lifecycle: spawn on demand, reuse across processes, kill by recorded PID only."""
 from __future__ import annotations
 
+import ctypes
 import json
 import os
 import secrets
@@ -36,7 +37,6 @@ def _kill_job():
         return _JOB
     _JOB_TRIED = True
     try:
-        import ctypes
         from ctypes import wintypes
 
         k32 = ctypes.windll.kernel32
@@ -166,6 +166,12 @@ class LlamaRuntime:
         st = self._read_state()
         e = st.get(model_id)
         if e and self._alive(e["pid"]) and self._healthy(e["base_url"]):
+            if list(e.get("args") or []) != list(extra_args):
+                # args là thuộc tính của process: embed (--embeddings --pooling last) không chat được
+                # và ngược lại — chặn rõ hơn là 501/garbage ngầm
+                raise RuntimeError(
+                    f"{model_id} đang chạy chế độ khác ({' '.join(e.get('args') or []) or 'chat mặc định'}) — "
+                    f"`mn stop {model_id}` rồi gọi lại")
             return e["base_url"]
         if e:
             self.unload(model_id)
@@ -193,7 +199,8 @@ class LlamaRuntime:
         deadline = time.monotonic() + 60
         while time.monotonic() < deadline:
             if self._healthy(base_url):
-                st[model_id] = {"pid": proc.pid, "port": port, "base_url": base_url, "api_key": api_key}
+                st[model_id] = {"pid": proc.pid, "port": port, "base_url": base_url,
+                                "api_key": api_key, "args": list(extra_args)}
                 self._write_state(st)
                 return base_url
             if proc.poll() is not None:
